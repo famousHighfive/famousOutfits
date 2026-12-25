@@ -1,37 +1,78 @@
+const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{6,20}$/
+const INSTAGRAM_ID_RE = /^[A-Za-z0-9_-]{5,32}$/
+const TIKTOK_ID_RE = /^\d{8,25}$/
+
 export function getVideoEmbedUrl(url: string): string | null {
   try {
     const parsed = new URL(url)
-    const host = parsed.hostname.replace(/^www\./, '')
-    if (host === 'youtube.com' || host === 'm.youtube.com') {
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+      let id: string | null = null
       if (parsed.pathname.startsWith('/embed/')) {
-        const id = parsed.pathname.split('/').filter(Boolean).pop()
-        return id ? `https://www.youtube.com/embed/${id}?autoplay=1&rel=0` : null
+        id = parsed.pathname.split('/').filter(Boolean)[1] ?? null
+      } else if (parsed.pathname.startsWith('/shorts/')) {
+        id = parsed.pathname.split('/').filter(Boolean)[1] ?? null
+      } else {
+        id = parsed.searchParams.get('v')
       }
-      const id = parsed.searchParams.get('v') || (parsed.pathname.startsWith('/shorts/') ? parsed.pathname.split('/').filter(Boolean).pop() : null)
-      return id ? `https://www.youtube.com/embed/${id}?autoplay=1&rel=0` : null
+      return id && YOUTUBE_ID_RE.test(id)
+        ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0`
+        : null
     }
+
     if (host === 'youtu.be') {
-      const id = parsed.pathname.split('/').filter(Boolean)[0]
-      return id ? `https://www.youtube.com/embed/${id}?autoplay=1&rel=0` : null
+      const id = parsed.pathname.split('/').filter(Boolean)[0] ?? null
+      return id && YOUTUBE_ID_RE.test(id)
+        ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0`
+        : null
     }
-    if (host === 'tiktok.com') {
+
+    if (host === 'tiktok.com' || host === 'm.tiktok.com') {
       const match = parsed.pathname.match(/\/video\/(\d+)/)
-      return match ? `https://www.tiktok.com/embed/v2/${match[1]}` : null
+      const id = match?.[1] ?? null
+      return id && TIKTOK_ID_RE.test(id)
+        ? `https://www.tiktok.com/embed/v2/${encodeURIComponent(id)}`
+        : null
     }
-    if (host === 'instagram.com') {
-      const match = parsed.pathname.match(/\/(p|reel)\/([^/]+)/)
-      return match ? `https://www.instagram.com/${match[1]}/${match[2]}/embed` : null
+
+    if (host === 'instagram.com' || host === 'm.instagram.com') {
+      const match = parsed.pathname.match(/\/(p|reel)\/([^/?#]+)/)
+      const kind = match?.[1]
+      const id = match?.[2] ?? null
+      return kind && id && INSTAGRAM_ID_RE.test(id)
+        ? `https://www.instagram.com/${kind}/${encodeURIComponent(id)}/embed`
+        : null
     }
-  } catch { /* URL invalide : le lien direct reste proposé */ }
+  } catch {
+    return null
+  }
   return null
 }
 
-export function videoProvider(url: string) {
+export function isDirectVideoUrl(url: string): boolean {
   try {
-    const host = new URL(url).hostname.replace(/^www\./, '')
-    if (host.includes('youtube') || host === 'youtu.be') return 'YouTube'
-    if (host.includes('tiktok')) return 'TikTok'
-    if (host.includes('instagram')) return 'Instagram'
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+    return /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(parsed.pathname)
+  } catch {
+    return false
+  }
+}
+
+export function videoProvider(url: string): string {
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be' || host === 'youtube-nocookie.com') {
+      return 'YouTube'
+    }
+    if (host === 'tiktok.com' || host === 'm.tiktok.com' || host === 'vm.tiktok.com') {
+      return 'TikTok'
+    }
+    if (host === 'instagram.com' || host === 'm.instagram.com') {
+      return 'Instagram'
+    }
   } catch { /* URL invalide */ }
   return 'la plateforme vidéo'
 }
