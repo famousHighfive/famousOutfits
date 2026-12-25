@@ -1,0 +1,5 @@
+# Configuration Supabase CLI pour FamousOutfits
+project_id = "famous-outfits"
+
+[functions.agossi-chat]
+verify_jwt = false

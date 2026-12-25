@@ -1,0 +1,281 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ivory: var(--fo-bg);
+  --color-surface: var(--fo-surface);
+  --color-cream: var(--fo-soft);
+  --color-ink: var(--fo-ink);
+  --color-muted: var(--fo-muted);
+  --color-terracotta: var(--fo-accent);
+  --color-terracotta-dark: var(--fo-accent-dark);
+  --color-gold: var(--fo-gold);
+  --color-rose: var(--fo-rose);
+  --color-line: var(--fo-line);
+  --color-contrast-ink: var(--fo-contrast-ink);
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-body: "Manrope", system-ui, sans-serif;
+}
+
+/* ============================================================================
+   1. Thème CLAIR (Atelier ivoire & prune)
+   ============================================================================ */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --fo-bg: #FFFBF8;
+  --fo-surface: #FFFFFF;
+  --fo-soft: #F7ECE6;
+  --fo-ink: #261C25;
+  --fo-muted: #65535E; /* contraste >= 5.2:1 sur #F7ECE6 */
+  --fo-accent: #8A3B5C;
+  --fo-accent-dark: #62283F;
+  --fo-accent-soft: rgba(138, 59, 92, 0.14);
+  --fo-accent-glow: rgba(138, 59, 92, 0.18);
+  --fo-gold: #B98A5A;
+  --fo-rose: #E8CBD2;
+  --fo-line: #E8DADE;
+  --fo-header-bg: rgba(255, 251, 248, 0.88);
+  --fo-nav-bg: rgba(255, 255, 255, 0.94);
+  --fo-contrast-ink: #261C25;
+  --fo-contrast-bg: #261C25;
+  --fo-contrast-text: #FFFFFF;
+  --fo-shadow: 0 18px 40px rgba(38, 28, 37, 0.09);
+  --fo-bg-pattern: none;
+}
+
+/* ============================================================================
+   2. Thème SOMBRE (Velours nuit & prune rosé)
+   ============================================================================ */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --fo-bg: #120D12;
+  --fo-surface: #1E161E;
+  --fo-soft: #2A1E2A;
+  --fo-ink: #F8EEF3;
+  --fo-muted: #C6B1BE; /* contraste >= 6.4:1 sur #2A1E2A */
+  --fo-accent: #D984A7;
+  --fo-accent-dark: #EA9FC0;
+  --fo-accent-soft: rgba(217, 132, 167, 0.18);
+  --fo-accent-glow: rgba(217, 132, 167, 0.28);
+  --fo-gold: #D9B082;
+  --fo-rose: #F2C7D6;
+  --fo-line: #392A38;
+  --fo-header-bg: rgba(18, 13, 18, 0.88);
+  --fo-nav-bg: rgba(26, 19, 26, 0.94);
+  --fo-contrast-ink: #F8EEF3;
+  --fo-contrast-bg: #2E202E;
+  --fo-contrast-text: #FAF1F6;
+  --fo-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+  --fo-bg-pattern: radial-gradient(circle at 12% 8%, rgba(217, 132, 167, 0.09), transparent 36%),
+                   radial-gradient(circle at 88% 18%, rgba(217, 176, 130, 0.07), transparent 34%);
+}
+
+/* ============================================================================
+   3. Thème MECHIDE — « Rose d'amour » (innovation signature)
+   ============================================================================ */
+[data-theme="mechide"] {
+  color-scheme: light;
+  --fo-bg: #FFF1F5;
+  --fo-surface: #FFFBFD;
+  --fo-soft: #FFE1EC;
+  --fo-ink: #3B1426;
+  --fo-muted: #7C3C59; /* contraste >= 5.1:1 sur #FFE1EC */
+  --fo-accent: #C22B6B;
+  --fo-accent-dark: #9B1E54;
+  --fo-accent-soft: rgba(194, 43, 107, 0.14);
+  --fo-accent-glow: rgba(227, 83, 141, 0.30);
+  --fo-gold: #D48E82;
+  --fo-rose: #FFC6DA;
+  --fo-line: #F5C6D8;
+  --fo-header-bg: rgba(255, 241, 245, 0.86);
+  --fo-nav-bg: rgba(255, 248, 251, 0.95);
+  --fo-contrast-ink: #3B1426;
+  --fo-contrast-bg: #5D1736;
+  --fo-contrast-text: #FFF5F8;
+  --fo-shadow: 0 20px 45px rgba(194, 43, 107, 0.14);
+  --fo-bg-pattern:
+    radial-gradient(circle at 10% 10%, rgba(255, 168, 202, 0.42), transparent 38%),
+    radial-gradient(circle at 90% 8%, rgba(255, 214, 204, 0.55), transparent 36%),
+    radial-gradient(circle at 50% 95%, rgba(244, 152, 190, 0.25), transparent 44%);
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background-color: var(--fo-bg);
+  background-image: var(--fo-bg-pattern);
+  background-attachment: fixed;
+  color: var(--fo-ink);
+  font-family: "Manrope", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.35s ease, color 0.3s ease;
+}
+
+.font-display { font-family: "Cormorant Garamond", Georgia, serif; }
+
+.surface-header {
+  background: var(--fo-header-bg);
+  border-bottom: 1px solid var(--fo-line);
+}
+.surface-nav {
+  background: var(--fo-nav-bg);
+  border-top: 1px solid var(--fo-line);
+}
+.surface-contrast {
+  background: var(--fo-contrast-bg);
+  color: var(--fo-contrast-text);
+}
+
+/* Signature visuelle du thème Mechide (Rose d'amour) */
+[data-theme="mechide"] .card {
+  border-color: var(--fo-line);
+  box-shadow: 0 10px 28px rgba(194, 43, 107, 0.06);
+}
+[data-theme="mechide"] .btn-primary {
+  background: linear-gradient(135deg, #D9387A 0%, #B21F5E 100%);
+  box-shadow: 0 10px 26px rgba(194, 43, 107, 0.30);
+}
+[data-theme="mechide"] .btn-primary:hover {
+  background: linear-gradient(135deg, #C22B6B 0%, #8E1649 100%);
+  box-shadow: 0 14px 30px rgba(194, 43, 107, 0.38);
+}
+[data-theme="mechide"] .surface-contrast {
+  background: linear-gradient(145deg, #581634 0%, #841D4C 55%, #4A112A 100%);
+}
+[data-theme="mechide"] .mechide-halo {
+  display: block;
+}
+.mechide-halo {
+  display: none;
+}
+
+/* Zones tactiles >= 44px */
+.btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  font-weight: 700;
+  padding: 0.65rem 1.2rem;
+  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  cursor: pointer;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn:focus-visible {
+  outline: 2px solid var(--fo-accent);
+  outline-offset: 2px;
+}
+.btn-primary {
+  background: var(--fo-accent);
+  color: #FFFFFF;
+  box-shadow: 0 8px 20px var(--fo-accent-glow);
+}
+[data-theme="dark"] .btn-primary {
+  color: #1A0E16;
+}
+[data-theme="dark"] .chat-bubble-user {
+  color: #1A0E16;
+}
+.btn-primary:hover {
+  background: var(--fo-accent-dark);
+}
+.btn-outline {
+  border: 1.5px solid var(--fo-line);
+  color: var(--fo-ink);
+  background: var(--fo-surface);
+}
+.btn-outline:hover {
+  border-color: var(--fo-accent);
+  color: var(--fo-accent);
+}
+.btn-wa {
+  background: #1DA851;
+  color: #FFFFFF;
+}
+.btn-wa:hover {
+  background: #15843E;
+}
+
+.input {
+  width: 100%;
+  min-height: 48px;
+  border: 1.5px solid var(--fo-line);
+  border-radius: 14px;
+  padding: 0.7rem 1rem;
+  background: var(--fo-surface);
+  color: var(--fo-ink);
+  font-size: 1rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+.input::placeholder {
+  color: var(--fo-muted);
+  opacity: 0.75;
+}
+.input:focus {
+  outline: none;
+  border-color: var(--fo-accent);
+  box-shadow: 0 0 0 3px var(--fo-accent-soft);
+}
+
+.card {
+  background: var(--fo-surface);
+  border: 1px solid var(--fo-line);
+  border-radius: 22px;
+  overflow: hidden;
+  transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.3rem 0.75rem;
+  border-radius: 9999px;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+/* Mouvements discrets, respectueux de prefers-reduced-motion */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes float-soft {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-8px) rotate(2deg); }
+}
+@keyframes petal-drift {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.65; }
+  88% { opacity: 0.45; }
+  100% { transform: translate3d(38px, 108vh, 0) rotate(320deg); opacity: 0; }
+}
+@keyframes heartbeat-soft {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07); }
+}
+
+.animate-fade-up { animation: fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-float-soft { animation: float-soft 6s ease-in-out infinite; }
+.animate-petal { animation: petal-drift linear infinite; }
+.animate-heartbeat-soft { animation: heartbeat-soft 2.8s ease-in-out infinite; }
+
+.hover-lift { transition: transform 0.3s ease, box-shadow 0.3s ease; }
+.hover-lift:hover { transform: translateY(-4px); box-shadow: var(--fo-shadow); }
+.image-zoom img { transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+.image-zoom:hover img { transform: scale(1.045); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
