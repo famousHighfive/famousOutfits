@@ -1,7 +1,7 @@
-import { ExternalLink, Pencil, Play, Plus, Trash2, Upload, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ExternalLink, Pencil, Play, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { uploadOutfitVideo } from '../lib/images'
-import { deleteVideoAdmin, fetchAllVideosAdmin, saveVideoAdmin, toggleVideoPublishedAdmin, type VideoItem } from '../lib/store'
+import { deleteVideoAdmin, fetchAllVideosAdmin, saveVideoAdmin, toggleVideoPublishedAdmin, updateVideoOrderAdmin, type VideoItem } from '../lib/store'
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
 import ConfirmModal from './ConfirmModal'
@@ -21,10 +21,12 @@ function makeAutoSlug(title: string): string {
 
 function VideoForm({
   video,
+  defaultOrder,
   onDone,
   onCancel,
 }: {
   video?: VideoItem
+  defaultOrder: number
   onDone: () => void
   onCancel: () => void
 }) {
@@ -56,6 +58,7 @@ function VideoForm({
         slug: video?.slug || makeAutoSlug(title),
         description: description.trim(),
         url: url.trim(),
+        order: video?.order ?? defaultOrder,
         published,
       })
       onDone()
@@ -142,6 +145,20 @@ export default function VideosAdmin() {
 
   useEffect(() => { void reload() }, [])
 
+  const swapOrder = async (index: number, delta: -1 | 1) => {
+    const target = index + delta
+    if (target < 0 || target >= videos.length) return
+    const next = [...videos]
+    const [moved] = next.splice(index, 1)
+    next.splice(target, 0, moved)
+    try {
+      await Promise.all(next.map((item, idx) => updateVideoOrderAdmin(item.id, idx + 1)))
+      await reload()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Réordonnancement impossible.')
+    }
+  }
+
   if (loading) return <div className="card p-6 text-sm text-muted">Chargement des vidéos…</div>
 
   if (editing) {
@@ -150,6 +167,7 @@ export default function VideosAdmin() {
       <VideoForm
         key={editing}
         video={video}
+        defaultOrder={videos.length + 1}
         onDone={() => { setEditing(null); void reload() }}
         onCancel={() => setEditing(null)}
       />
@@ -174,7 +192,7 @@ export default function VideosAdmin() {
         <div className="card p-6 text-center text-muted text-sm">Aucune vidéo ajoutée pour le moment.</div>
       ) : (
         <div className="grid gap-3">
-          {videos.map((video) => (
+          {videos.map((video, index) => (
             <article key={video.id} className="card p-4 space-y-3">
               <div className="flex gap-3 items-center">
                 <span className="w-12 h-12 rounded-full surface-contrast grid place-items-center shrink-0">
@@ -196,6 +214,12 @@ export default function VideosAdmin() {
                 </button>
                 <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => void toggleVideoPublishedAdmin(video.id, !video.published).then(reload)}>
                   {video.published ? 'Masquer' : 'Publier'}
+                </button>
+                <button type="button" className="btn btn-outline !px-2.5 text-xs" disabled={index === 0} aria-label="Monter" onClick={() => void swapOrder(index, -1)}>
+                  <ArrowUp size={14} />
+                </button>
+                <button type="button" className="btn btn-outline !px-2.5 text-xs" disabled={index === videos.length - 1} aria-label="Descendre" onClick={() => void swapOrder(index, 1)}>
+                  <ArrowDown size={14} />
                 </button>
                 <button
                   type="button"

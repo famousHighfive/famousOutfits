@@ -39,7 +39,7 @@ export const theme = {
   brand: {
     name: 'FamousOutfits',
     tagline: 'L’élégance sur mesure',
-    designer: 'FASSINOU Mechide Georgine Agossa',
+    designer: 'FASSINOU Mechide Georgine Agossi',
     role: 'Styliste modéliste en formation',
     heroPhoto: '/images/mechide.jpg',
     assistantName: 'Agossi',

@@ -7,7 +7,7 @@ import { theme } from '../theme'
 
 export default function About() {
   usePageMeta('À propos de Mechide — FamousOutfits', {
-    description: 'Découvrez le parcours professionnel et les engagements sociaux de FASSINOU Mechide Georgine Agossa.',
+    description: 'Découvrez le parcours professionnel et les engagements sociaux de FASSINOU Mechide Georgine Agossi.',
   })
   const { settings } = useSettings()
   const [contactOpen, setContactOpen] = useState(false)

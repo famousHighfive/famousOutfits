@@ -1,6 +1,6 @@
 # FamousOutfits
 
-Vitrine mobile-first, assistant IA (**Agossi**) et outil d’atelier sur mesure pour **FASSINOU Mechide Georgine Agossa**, styliste modéliste en formation.
+Vitrine mobile-first, assistant IA (**Agossi**) et outil d’atelier sur mesure pour **FASSINOU Mechide Georgine Agossi**, styliste modéliste en formation.
 
 - Cahier des charges complet : [`cdc.md`](./cdc.md)
 - Schéma unique Supabase (idempotent) : [`supabase/migrations.sql`](./supabase/migrations.sql)
