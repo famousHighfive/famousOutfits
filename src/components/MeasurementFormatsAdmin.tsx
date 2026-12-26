@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { GARMENT_LABELS, MEASURE_CATALOG, type GarmentType, type MeasureDef } from '../config/measures'
 import { downloadFormatImage, downloadTicketPdf } from '../lib/pdf'
 import { deleteFormatAdmin, fetchFormatsAdmin, saveFormatAdmin, type MeasurementFormat } from '../lib/store'
+import ModalPortal from './ModalPortal'
 
 function FormatForm({
   format,
@@ -279,17 +280,18 @@ export default function MeasurementFormatsAdmin({
 
       {/* Modal détail d'un format */}
       {activeFormat && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs grid place-items-center p-4"
-          onClick={() => setActiveFormat(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Détails du format ${activeFormat.name}`}
-        >
+        <ModalPortal>
           <div
-            className="w-full max-w-lg bg-ivory border border-line rounded-[28px] p-6 shadow-2xl space-y-5 max-h-[88vh] overflow-y-auto animate-fade-up"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[110] h-dvh w-screen bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setActiveFormat(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Détails du format ${activeFormat.name}`}
           >
+            <div
+              className="w-full max-w-lg bg-ivory border border-line rounded-[28px] p-6 shadow-2xl space-y-5 max-h-[88dvh] overflow-y-auto animate-fade-up"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="chip bg-cream text-terracotta">{GARMENT_LABELS[activeFormat.garment]}</p>
@@ -366,6 +368,7 @@ export default function MeasurementFormatsAdmin({
             </p>
           </div>
         </div>
+        </ModalPortal>
       )}
     </section>
   )

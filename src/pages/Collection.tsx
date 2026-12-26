@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useCart } from '../components/CartContext'
 import ImageLightbox from '../components/ImageLightbox'
+import ModalPortal from '../components/ModalPortal'
 import { useSettings } from '../components/SettingsContext'
 import SupabaseNotice from '../components/SupabaseNotice'
 import { formatPrice } from '../lib/format'
@@ -47,17 +48,18 @@ function QuickPreviewModal({ outfit, onClose }: { outfit: Outfit; onClose: () =>
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs grid place-items-center p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Aperçu de ${outfit.name}`}
-    >
+    <ModalPortal>
       <div
-        className="w-full max-w-2xl bg-ivory border border-line rounded-[28px] overflow-hidden shadow-2xl grid sm:grid-cols-2 animate-fade-up max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-[110] h-dvh w-screen bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Aperçu de ${outfit.name}`}
       >
+        <div
+          className="w-full max-w-2xl max-h-[90dvh] bg-ivory border border-line rounded-[28px] overflow-y-auto shadow-2xl grid sm:grid-cols-2 animate-fade-up"
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className="relative bg-cream min-h-[260px]">
           {photo && <img src={photo} alt={outfit.name} className="w-full h-full object-cover" />}
           <span className="absolute top-3 left-3 chip bg-surface/92 text-ink">{outfit.category}</span>
@@ -136,6 +138,7 @@ function QuickPreviewModal({ outfit, onClose }: { outfit: Outfit; onClose: () =>
         </div>
       </div>
     </div>
+    </ModalPortal>
   )
 }
 

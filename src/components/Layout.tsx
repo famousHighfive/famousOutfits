@@ -6,6 +6,7 @@ import AgossiAvatar from './AgossiAvatar'
 import { FacebookIcon, InstagramIcon, YoutubeIcon } from './BrandIcons'
 import { useCart } from './CartContext'
 import CartDrawer from './CartDrawer'
+import ModalPortal from './ModalPortal'
 import { useSettings } from './SettingsContext'
 import { useTheme } from './ThemeProvider'
 import { ThemePickerGrid, ThemeToggleCompact } from './ThemeToggle'
@@ -243,17 +244,18 @@ export default function Layout({ children }: { children: ReactNode }) {
 
       {/* Menu latéral */}
       {menu && (
-        <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs"
-          onClick={() => setMenu(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menu de navigation"
-        >
+        <ModalPortal>
           <div
-            className="absolute right-0 top-0 h-full w-[min(90vw,350px)] bg-ivory p-6 shadow-2xl overflow-y-auto space-y-6 animate-fade-up"
-            onClick={(event) => event.stopPropagation()}
+            className="fixed inset-0 z-[110] h-dvh w-screen bg-black/45 backdrop-blur-xs"
+            onClick={() => setMenu(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu de navigation"
           >
+            <div
+              className="absolute right-0 top-0 h-dvh w-[min(90vw,350px)] bg-ivory p-6 shadow-2xl overflow-y-auto space-y-6 animate-fade-up"
+              onClick={(event) => event.stopPropagation()}
+            >
             <div className="flex justify-between items-center">
               <span className="font-display font-bold text-2xl">Menu</span>
               <button
@@ -306,6 +308,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             )}
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   )

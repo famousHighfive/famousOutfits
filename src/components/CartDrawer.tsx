@@ -5,6 +5,7 @@ import { formatPrice } from '../lib/format'
 import { downloadOrderPdf } from '../lib/pdf'
 import { waLink } from '../theme'
 import { useCart } from './CartContext'
+import ModalPortal from './ModalPortal'
 import { useSettings } from './SettingsContext'
 
 function generateOrderRef() {
@@ -19,17 +20,21 @@ export default function CartDrawer() {
   const { settings } = useSettings()
   const [clientName, setClientName] = useState('')
   const [note, setNote] = useState('')
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [validatedRef, setValidatedRef] = useState<string | null>(null)
   const [lastSummary, setLastSummary] = useState('')
 
   useEffect(() => {
     if (!isOpen) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeCart()
+      if (event.key === 'Escape') {
+        if (confirmOpen) setConfirmOpen(false)
+        else closeCart()
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [isOpen, closeCart])
+  }, [isOpen, confirmOpen, closeCart])
 
   if (!isOpen) return null
 
@@ -69,26 +74,29 @@ export default function CartDrawer() {
 
     setLastSummary(summary)
     setValidatedRef(orderRef)
+    setConfirmOpen(false)
     clearCart()
   }
 
   const handleClose = () => {
+    setConfirmOpen(false)
     setValidatedRef(null)
     closeCart()
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex justify-end"
-      onClick={handleClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Votre panier FamousOutfits"
-    >
+    <ModalPortal>
       <div
-        className="w-full max-w-md h-full bg-ivory border-l border-line shadow-2xl flex flex-col animate-fade-up"
-        onClick={(event) => event.stopPropagation()}
+        className="fixed inset-0 z-[110] h-dvh w-screen bg-black/50 backdrop-blur-xs flex justify-end"
+        onClick={handleClose}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Votre panier FamousOutfits"
       >
+        <div
+          className="w-full max-w-md h-dvh bg-ivory border-l border-line shadow-2xl flex flex-col animate-fade-up"
+          onClick={(event) => event.stopPropagation()}
+        >
         <header className="px-5 py-4 border-b border-line flex items-center justify-between bg-surface">
           <div className="flex items-center gap-2.5">
             <span className="w-10 h-10 rounded-full bg-cream text-terracotta grid place-items-center">
@@ -237,7 +245,7 @@ export default function CartDrawer() {
                 {allPriced ? formatPrice(total, currency) : 'À confirmer'}
               </span>
             </div>
-            <button type="button" onClick={handleValidate} className="btn btn-primary w-full">
+            <button type="button" onClick={() => setConfirmOpen(true)} className="btn btn-primary w-full">
               <Download size={17} />
               Passer la commande (PDF)
             </button>
@@ -247,6 +255,83 @@ export default function CartDrawer() {
           </footer>
         )}
       </div>
+
+      {/* Modal de confirmation avant téléchargement du PDF et vidage du panier */}
+      {confirmOpen && (
+        <div
+          className="fixed inset-0 z-[130] h-dvh w-screen bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={(event) => { event.stopPropagation(); setConfirmOpen(false) }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirmer la commande"
+        >
+          <div
+            className="w-full max-w-sm max-h-[88dvh] overflow-y-auto bg-ivory border border-line rounded-[28px] p-6 shadow-2xl space-y-4 animate-fade-up"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="chip bg-cream text-terracotta">Confirmation</p>
+                <h3 className="font-display text-3xl font-bold mt-2 leading-tight">Valider ma commande ?</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(false)}
+                aria-label="Fermer la confirmation"
+                className="w-10 h-10 rounded-full grid place-items-center hover:bg-cream cursor-pointer shrink-0"
+              >
+                <X size={19} />
+              </button>
+            </div>
+
+            <div className="bg-surface border border-line rounded-2xl p-3.5 space-y-2 text-xs">
+              {items.map((item) => (
+                <div key={item.key} className="flex items-start justify-between gap-2 pb-2 border-b border-line/60 last:border-0 last:pb-0">
+                  <div className="min-w-0">
+                    <p className="font-bold text-ink truncate">{item.name} × {item.qty}</p>
+                    <p className="text-muted">
+                      Réf. {item.reference}
+                      {item.variantName ? ` · ${item.variantName}` : ''}
+                      {item.size ? ` · ${item.size}` : ''}
+                    </p>
+                  </div>
+                  <span className="font-bold text-terracotta shrink-0">
+                    {item.unitPrice !== null ? formatPrice(item.unitPrice * item.qty, item.currency) : 'À définir'}
+                  </span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between pt-2 border-t border-line text-sm">
+                <span className="font-semibold text-muted">Total estimé</span>
+                <span className="font-display text-xl font-bold text-ink">
+                  {allPriced ? formatPrice(total, currency) : 'À confirmer'}
+                </span>
+              </div>
+            </div>
+
+            {(clientName.trim() || note.trim()) && (
+              <div className="bg-cream rounded-2xl p-3 text-xs text-ink space-y-1">
+                {clientName.trim() && <p><strong>Prénom :</strong> {clientName.trim()}</p>}
+                {note.trim() && <p><strong>Note :</strong> {note.trim()}</p>}
+              </div>
+            )}
+
+            <p className="text-xs text-muted leading-relaxed">
+              Votre récapitulatif <strong>PDF</strong> sera téléchargé et votre panier sera vidé. Il suffira de l’envoyer en privé à Mechide pour finaliser.
+            </p>
+
+            <div className="space-y-2 pt-1">
+              <button type="button" onClick={handleValidate} className="btn btn-primary w-full text-sm">
+                <Download size={16} />
+                Confirmer et télécharger le PDF
+              </button>
+              <button type="button" onClick={() => setConfirmOpen(false)} className="btn btn-outline w-full text-sm">
+                Revenir modifier
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
+    </ModalPortal>
   )
 }

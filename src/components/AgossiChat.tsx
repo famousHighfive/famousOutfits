@@ -3,6 +3,7 @@ import { MessageCircle, RotateCcw, Send, Sparkles, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { waLink } from '../theme'
 import AgossiAvatar from './AgossiAvatar'
+import ModalPortal from './ModalPortal'
 import { useSettings } from './SettingsContext'
 
 interface ChatEntry {
@@ -97,17 +98,18 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-end sm:items-end sm:justify-end p-0 sm:p-5"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Discuter avec Agossi, l’assistante de Mechide"
-    >
+    <ModalPortal>
       <div
-        className="w-full sm:w-[400px] h-[min(86vh,620px)] bg-surface border border-line rounded-t-[28px] sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden animate-fade-up"
-        onClick={(event) => event.stopPropagation()}
+        className="fixed inset-0 z-[110] h-dvh w-screen bg-black/50 backdrop-blur-xs flex items-end sm:justify-end p-0 sm:p-5"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Discuter avec Agossi, l’assistante de Mechide"
       >
+        <div
+          className="w-full sm:w-[400px] h-[min(86dvh,620px)] bg-surface border border-line rounded-t-[28px] sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden animate-fade-up"
+          onClick={(event) => event.stopPropagation()}
+        >
         <header className="surface-contrast px-4 py-3.5 flex items-center gap-3 shrink-0">
           <AgossiAvatar size={46} />
           <div className="flex-1 min-w-0">
@@ -224,5 +226,6 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
         </form>
       </div>
     </div>
+    </ModalPortal>
   )
 }

@@ -3,6 +3,7 @@ import { QRCodeCanvas } from 'qrcode.react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useSettings } from '../components/SettingsContext'
+import ModalPortal from '../components/ModalPortal'
 import SupabaseNotice from '../components/SupabaseNotice'
 import { usePageMeta } from '../lib/meta'
 import { fetchPublicVideoBySlug, fetchPublicVideos, type VideoItem } from '../lib/store'
@@ -277,15 +278,17 @@ export function VideoDetail() {
       </footer>
 
       {qrOpen && (
-        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-xs grid place-items-center p-4" onClick={() => setQrOpen(false)} role="dialog" aria-modal="true">
-          <div className="bg-ivory text-ink rounded-3xl p-5 w-full max-w-sm relative animate-fade-up" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="absolute top-3 right-3 w-11 h-11 grid place-items-center rounded-full hover:bg-cream cursor-pointer" aria-label="Fermer" onClick={() => setQrOpen(false)}>
-              <X size={19} />
-            </button>
-            <h2 className="font-display text-3xl font-bold mb-4 pr-10">Partager la vidéo</h2>
-            <QrCard value={pageUrl} title={video.slug} />
+        <ModalPortal>
+          <div className="fixed inset-0 z-[120] h-dvh w-screen bg-black/80 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setQrOpen(false)} role="dialog" aria-modal="true">
+            <div className="bg-ivory text-ink rounded-3xl p-5 w-full max-w-sm max-h-[90dvh] overflow-y-auto relative animate-fade-up" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="absolute top-3 right-3 w-11 h-11 grid place-items-center rounded-full hover:bg-cream cursor-pointer" aria-label="Fermer" onClick={() => setQrOpen(false)}>
+                <X size={19} />
+              </button>
+              <h2 className="font-display text-3xl font-bold mb-4 pr-10">Partager la vidéo</h2>
+              <QrCard value={pageUrl} title={video.slug} />
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   )

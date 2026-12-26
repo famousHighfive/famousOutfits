@@ -2,6 +2,7 @@ import { Mail, MessageCircle, Music2, Phone, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { safeExternalUrl, waLink } from '../theme'
 import { FacebookIcon, InstagramIcon } from './BrandIcons'
+import ModalPortal from './ModalPortal'
 import { useSettings } from './SettingsContext'
 
 export default function ContactModal({ onClose }: { onClose: () => void }) {
@@ -76,17 +77,18 @@ export default function ContactModal({ onClose }: { onClose: () => void }) {
   }>
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs grid place-items-center p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Prendre rendez-vous avec Mechide"
-    >
+    <ModalPortal>
       <div
-        className="w-full max-w-md bg-ivory border border-line rounded-[28px] p-6 shadow-2xl space-y-5 animate-fade-up"
-        onClick={(event) => event.stopPropagation()}
+        className="fixed inset-0 z-[110] h-dvh w-screen bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Prendre rendez-vous avec Mechide"
       >
+        <div
+          className="w-full max-w-md max-h-[88dvh] overflow-y-auto bg-ivory border border-line rounded-[28px] p-6 shadow-2xl space-y-5 animate-fade-up"
+          onClick={(event) => event.stopPropagation()}
+        >
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="chip bg-cream text-terracotta">Prendre rendez-vous</p>
@@ -133,5 +135,6 @@ export default function ContactModal({ onClose }: { onClose: () => void }) {
         )}
       </div>
     </div>
+    </ModalPortal>
   )
 }
