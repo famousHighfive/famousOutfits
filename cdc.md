@@ -4,7 +4,7 @@ Version cible de production — **v3**.
 
 ## 1. Vision & objectif
 
-**FamousOutfits** est la vitrine mobile-first, la boutique de sélection sur mesure et l’outil d’atelier de **FASSINOU Mechide Georgine Agossa**, styliste modéliste en formation à Cotonou.
+**FamousOutfits** est la vitrine mobile-first, la boutique de sélection sur mesure et l’outil d’atelier de **FASSINOU Mechide Georgine Agossi**, styliste modéliste en formation à Cotonou.
 
 La plateforme vise à :
 1. **Mettre en valeur** la créatrice et ses tenues faites pour tout type de personne.

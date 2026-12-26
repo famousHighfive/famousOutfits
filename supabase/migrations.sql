@@ -165,12 +165,16 @@ create table if not exists public.videos (
   description text not null default '',
   url_externe text not null check (url_externe ~* '^https?://'),
   cover_url text not null default '' check (cover_url = '' or cover_url ~* '^https?://'),
+  ordre integer not null default 0,
   publie boolean not null default false,
   created_at timestamptz not null default now()
 );
 
-create index if not exists idx_videos_publie_created
-  on public.videos (publie, created_at desc);
+alter table public.videos
+  add column if not exists ordre integer not null default 0;
+
+create index if not exists idx_videos_publie_ordre
+  on public.videos (publie, ordre, created_at desc);
 
 -- -----------------------------------------------------------------------------
 -- 6. Formats réutilisables, tickets privés & mesures

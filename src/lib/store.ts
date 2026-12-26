@@ -71,6 +71,7 @@ export interface VideoItem {
   title: string
   description: string
   url: string
+  order: number
   published: boolean
 }
 
@@ -261,7 +262,7 @@ function mapCreation(row: DbCreation): Creation {
 }
 
 interface DbVideo {
-  id: string; slug: string; titre: string; description: string; url_externe: string; publie: boolean
+  id: string; slug: string; titre: string; description: string; url_externe: string; ordre?: number; publie: boolean
 }
 function mapVideo(row: DbVideo): VideoItem {
   return {
@@ -270,6 +271,7 @@ function mapVideo(row: DbVideo): VideoItem {
     title: row.titre,
     description: row.description,
     url: row.url_externe,
+    order: row.ordre ?? 0,
     published: row.publie,
   }
 }
@@ -419,8 +421,9 @@ export async function fetchPublicVideos(force = false): Promise<VideoItem[]> {
   const client = requireSupabase()
   const { data, error } = await client
     .from('videos')
-    .select('id, slug, titre, description, url_externe, publie')
+    .select('id, slug, titre, description, url_externe, ordre, publie')
     .eq('publie', true)
+    .order('ordre', { ascending: true })
     .order('created_at', { ascending: false })
   if (error) throw new Error(error.message)
   const videos = ((data ?? []) as DbVideo[]).map(mapVideo)
@@ -437,7 +440,7 @@ export async function fetchPublicVideoBySlug(slug: string): Promise<VideoItem | 
   const client = requireSupabase()
   const { data, error } = await client
     .from('videos')
-    .select('id, slug, titre, description, url_externe, publie')
+    .select('id, slug, titre, description, url_externe, ordre, publie')
     .eq('slug', slug)
     .eq('publie', true)
     .maybeSingle()
@@ -703,7 +706,8 @@ export async function fetchAllVideosAdmin(): Promise<VideoItem[]> {
   const client = requireSupabase()
   const { data, error } = await client
     .from('videos')
-    .select('id, slug, titre, description, url_externe, publie')
+    .select('id, slug, titre, description, url_externe, ordre, publie')
+    .order('ordre', { ascending: true })
     .order('created_at', { ascending: false })
   if (error) throw new Error(error.message)
   return ((data ?? []) as DbVideo[]).map(mapVideo)
@@ -716,11 +720,19 @@ export async function saveVideoAdmin(video: Omit<VideoItem, 'id'> & { id?: strin
     titre: video.title,
     description: video.description,
     url_externe: video.url,
+    ordre: video.order,
     publie: video.published,
   }
   const { error } = video.id
     ? await client.from('videos').update(payload).eq('id', video.id)
     : await client.from('videos').insert(payload)
+  if (error) throw new Error(error.message)
+  clearPublicCache('videos')
+}
+
+export async function updateVideoOrderAdmin(id: string, order: number): Promise<void> {
+  const client = requireSupabase()
+  const { error } = await client.from('videos').update({ ordre: order }).eq('id', id)
   if (error) throw new Error(error.message)
   clearPublicCache('videos')
 }
