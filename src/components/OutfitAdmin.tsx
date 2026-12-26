@@ -18,6 +18,7 @@ import {
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
 import ConfirmModal from './ConfirmModal'
+import UploadLoader from './UploadLoader'
 
 const MAX_PHOTOS = 5
 
@@ -151,6 +152,7 @@ function OutfitForm({
   const [photoLinkLabel, setPhotoLinkLabel] = useState('')
   const [removedUrls, setRemovedUrls] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [uploadingMedia, setUploadingMedia] = useState(false)
   const [error, setError] = useState('')
 
   const remaining = MAX_PHOTOS - variants.length
@@ -159,7 +161,7 @@ function OutfitForm({
     if (!files?.length) return
     if (remaining <= 0) { setError(`Maximum ${MAX_PHOTOS} images par tenue.`); return }
     const slice = Array.from(files).slice(0, remaining)
-    setBusy(true); setError('')
+    setUploadingMedia(true); setError('')
     try {
       const additions: VariantDraft[] = []
       for (const file of slice) {
@@ -175,7 +177,7 @@ function OutfitForm({
       setVariants((curr) => [...curr, ...additions])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Upload impossible.')
-    } finally { setBusy(false) }
+    } finally { setUploadingMedia(false) }
   }
 
   const addVariantByLink = () => {
@@ -199,7 +201,7 @@ function OutfitForm({
 
   const replaceVariant = async (key: string, file?: File) => {
     if (!file) return
-    setBusy(true); setError('')
+    setUploadingMedia(true); setError('')
     try {
       const photo = await uploadOutfitImage(file)
       setVariants((curr) =>
@@ -211,19 +213,19 @@ function OutfitForm({
       )
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Remplacement impossible.')
-    } finally { setBusy(false) }
+    } finally { setUploadingMedia(false) }
   }
 
   const uploadVideoFile = async (file?: File) => {
     if (!file) return
-    setBusy(true); setError('')
+    setUploadingMedia(true); setError('')
     try {
       const url = await uploadOutfitVideo(file)
       if (videoUrl) setRemovedUrls((curr) => [...curr, videoUrl])
       setVideoUrl(url)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Vidéo non téléversée.')
-    } finally { setBusy(false) }
+    } finally { setUploadingMedia(false) }
   }
 
   const save = async (event: FormEvent) => {
@@ -293,6 +295,96 @@ function OutfitForm({
         <button type="button" className="btn btn-outline text-sm shrink-0" onClick={onCancel}><X size={15} />Annuler</button>
       </div>
 
+      {/* 1. MÉDIAS EN PREMIER (photos + vidéo optionnelle) */}
+      {uploadingMedia ? (
+        <UploadLoader label="Téléversement des médias en cours…" />
+      ) : (
+        <div className="bg-cream rounded-2xl p-4 space-y-4 border border-terracotta/20">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="font-semibold">Photos de la tenue & tissus ({variants.length}/{MAX_PHOTOS})</h4>
+                <p className="text-xs text-muted">Chaque image a son libellé et s’affiche en miniature. La 1ère sert d’aperçu.</p>
+              </div>
+              <label className={`btn btn-primary !px-3.5 text-xs shrink-0 ${remaining <= 0 || busy ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
+                <Upload size={14} />Téléverser ({remaining} max)
+                <input type="file" accept="image/*" multiple className="sr-only" disabled={remaining <= 0 || busy} onChange={(e) => { void addVariantFiles(e.target.files); e.target.value = '' }} />
+              </label>
+            </div>
+
+            <div className="grid sm:grid-cols-[1fr_160px_auto] gap-2">
+              <input className="input !min-h-11 text-sm" type="url" value={photoLink} onChange={(e) => setPhotoLink(e.target.value)} placeholder="Ou coller le lien d’une image (https://...)" />
+              <input className="input !min-h-11 text-sm" value={photoLinkLabel} onChange={(e) => setPhotoLinkLabel(e.target.value)} placeholder="Libellé (ex. Wax bleu)" />
+              <button type="button" className="btn btn-outline !min-h-11 text-xs shrink-0" disabled={remaining <= 0} onClick={addVariantByLink}>
+                <Link2 size={14} />Ajouter
+              </button>
+            </div>
+
+            <div className="grid gap-2.5">
+              {variants.map((variant, index) => (
+                <div key={variant.key} className="flex gap-3 items-start bg-surface border border-line p-3 rounded-2xl">
+                  <img src={variant.photo} alt={variant.name} className="w-16 h-16 rounded-xl object-cover shrink-0 bg-cream" />
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="grid sm:grid-cols-[1fr_115px] gap-2">
+                      <input aria-label={`Libellé photo ${index + 1}`} className="input !min-h-11 !py-1 text-sm" value={variant.name} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, name: e.target.value } : item))} placeholder="Ex. Terracotta uni, Wax vert…" />
+                      <input aria-label={`Couleur hex ${index + 1}`} className="input !min-h-11 !py-1 text-sm" value={variant.hex} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, hex: e.target.value } : item))} placeholder="#8A3B5C" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      <label className="inline-flex items-center gap-1.5 min-h-8 cursor-pointer font-semibold">
+                        <input type="checkbox" className="w-4 h-4 accent-terracotta" checked={variant.published} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, published: e.target.checked } : item))} />
+                        Visible
+                      </label>
+                      <label className="font-semibold underline cursor-pointer">
+                        Remplacer<input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => { void replaceVariant(variant.key, e.target.files?.[0]); e.target.value = '' }} />
+                      </label>
+                      <button type="button" className="font-semibold text-terracotta cursor-pointer" onClick={() => { setRemovedUrls((u) => [...u, variant.photo]); setVariants((curr) => curr.filter((i) => i.key !== variant.key)) }}>
+                        Supprimer
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {variants.length === 0 && (
+                <div className="p-4 rounded-2xl border border-dashed border-line bg-surface/60 text-center text-xs text-muted flex flex-col items-center gap-1.5">
+                  <ImagePlus size={20} className="text-terracotta" />
+                  Ajoutez jusqu’à {MAX_PHOTOS} photos de votre tenue (upload ou lien).
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-line/80 pt-3 space-y-2.5">
+            <div>
+              <h4 className="font-semibold text-sm flex items-center gap-2"><Play size={16} className="text-terracotta" />Vidéo de la tenue (optionnel)</h4>
+              <p className="text-xs text-muted mt-0.5">Apparaît juste après les photos dans la galerie (lien ou MP4/WebM/MOV max 20 Mo).</p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input className="input !min-h-11 text-sm" type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Coller un lien YouTube, TikTok, Instagram…" />
+              <label className="btn btn-outline !min-h-11 text-xs cursor-pointer shrink-0">
+                <Upload size={14} />Téléverser
+                <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" disabled={busy} onChange={(e) => { void uploadVideoFile(e.target.files?.[0]); e.target.value = '' }} />
+              </label>
+            </div>
+            {videoUrl && (
+              <div className="flex items-center justify-between gap-3 bg-surface border border-line p-2.5 rounded-xl">
+                <div className="flex items-center gap-2 min-w-0">
+                  {isDirectVideoUrl(videoUrl) ? (
+                    <video src={videoUrl} className="w-16 h-12 rounded-lg object-cover bg-black shrink-0" muted playsInline />
+                  ) : (
+                    <span className="w-10 h-10 rounded-full bg-cream text-terracotta grid place-items-center shrink-0"><Play size={16} /></span>
+                  )}
+                  <span className="text-xs text-muted truncate">{videoUrl}</span>
+                </div>
+                <button type="button" className="text-xs font-semibold text-terracotta cursor-pointer shrink-0" onClick={() => { setRemovedUrls((u) => [...u, videoUrl]); setVideoUrl('') }}>
+                  Retirer
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 2. DÉTAILS ENSUITE */}
       <div className="grid sm:grid-cols-2 gap-3">
         <label className="text-sm font-semibold">
           Nom de la tenue
@@ -334,99 +426,14 @@ function OutfitForm({
         <input className="input mt-1" value={sizes} onChange={(e) => setSizes(e.target.value)} placeholder="Ex. S, M, L, XL ou Unique" />
       </label>
 
-      {/* Photos & variantes (max 5, upload OU lien, chacune avec son libellé) */}
-      <div className="border-t border-line pt-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 className="font-semibold">Photos de la tenue & tissus ({variants.length}/{MAX_PHOTOS})</h4>
-            <p className="text-xs text-muted">Chaque image a son libellé et s’affiche en miniature sur la fiche. La 1ère image sert d’aperçu en collection.</p>
-          </div>
-          <label className={`btn btn-outline text-xs shrink-0 ${remaining <= 0 || busy ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
-            <Upload size={14} />Téléverser ({remaining} max)
-            <input type="file" accept="image/*" multiple className="sr-only" disabled={remaining <= 0 || busy} onChange={(e) => { void addVariantFiles(e.target.files); e.target.value = '' }} />
-          </label>
-        </div>
-
-        {/* Ajout par lien */}
-        <div className="bg-cream rounded-2xl p-3 grid sm:grid-cols-[1fr_170px_auto] gap-2">
-          <input className="input !min-h-11 text-sm" type="url" value={photoLink} onChange={(e) => setPhotoLink(e.target.value)} placeholder="Ou coller le lien d’une image (https://...)" />
-          <input className="input !min-h-11 text-sm" value={photoLinkLabel} onChange={(e) => setPhotoLinkLabel(e.target.value)} placeholder="Libellé (ex. Wax bleu)" />
-          <button type="button" className="btn btn-outline !min-h-11 text-xs shrink-0" disabled={remaining <= 0} onClick={addVariantByLink}>
-            <Link2 size={14} />Ajouter
-          </button>
-        </div>
-
-        <div className="grid gap-3">
-          {variants.map((variant, index) => (
-            <div key={variant.key} className="flex gap-3 items-start bg-cream p-3 rounded-2xl">
-              <img src={variant.photo} alt={variant.name} className="w-16 h-16 rounded-xl object-cover shrink-0 bg-surface" />
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="grid sm:grid-cols-[1fr_115px] gap-2">
-                  <input aria-label={`Libellé photo ${index + 1}`} className="input !min-h-11 !py-1 text-sm" value={variant.name} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, name: e.target.value } : item))} placeholder="Ex. Terracotta uni, Wax vert…" />
-                  <input aria-label={`Couleur hex ${index + 1}`} className="input !min-h-11 !py-1 text-sm" value={variant.hex} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, hex: e.target.value } : item))} placeholder="#8A3B5C" />
-                </div>
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <label className="inline-flex items-center gap-1.5 min-h-8 cursor-pointer font-semibold">
-                    <input type="checkbox" className="w-4 h-4 accent-terracotta" checked={variant.published} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, published: e.target.checked } : item))} />
-                    Visible
-                  </label>
-                  <label className="font-semibold underline cursor-pointer">
-                    Remplacer<input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => { void replaceVariant(variant.key, e.target.files?.[0]); e.target.value = '' }} />
-                  </label>
-                  <button type="button" className="font-semibold text-terracotta cursor-pointer" onClick={() => { setRemovedUrls((u) => [...u, variant.photo]); setVariants((curr) => curr.filter((i) => i.key !== variant.key)) }}>
-                    Supprimer
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-          {variants.length === 0 && (
-            <div className="p-4 rounded-2xl border border-dashed border-line text-center text-xs text-muted flex flex-col items-center gap-1.5">
-              <ImagePlus size={20} />
-              Ajoutez jusqu’à {MAX_PHOTOS} photos de votre tenue (upload ou lien).
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Vidéo optionnelle (lien OU upload) */}
-      <div className="border-t border-line pt-4 space-y-3">
-        <div>
-          <h4 className="font-semibold flex items-center gap-2"><Play size={16} className="text-terracotta" />Vidéo de la tenue (optionnel)</h4>
-          <p className="text-xs text-muted mt-0.5">Elle apparaîtra juste après les photos dans la galerie. Lien ou fichier MP4/WebM/MOV (max 20 Mo).</p>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input className="input text-sm" type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Coller un lien YouTube, TikTok, Instagram…" />
-          <label className="btn btn-outline text-sm cursor-pointer shrink-0">
-            <Upload size={15} />Téléverser
-            <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" disabled={busy} onChange={(e) => { void uploadVideoFile(e.target.files?.[0]); e.target.value = '' }} />
-          </label>
-        </div>
-        {videoUrl && (
-          <div className="flex items-center justify-between gap-3 bg-cream p-3 rounded-2xl">
-            <div className="flex items-center gap-2 min-w-0">
-              {isDirectVideoUrl(videoUrl) ? (
-                <video src={videoUrl} className="w-16 h-12 rounded-lg object-cover bg-black shrink-0" muted playsInline />
-              ) : (
-                <span className="w-10 h-10 rounded-full bg-surface text-terracotta grid place-items-center shrink-0"><Play size={16} /></span>
-              )}
-              <span className="text-xs text-muted truncate">{videoUrl}</span>
-            </div>
-            <button type="button" className="text-xs font-semibold text-terracotta cursor-pointer shrink-0" onClick={() => { setRemovedUrls((u) => [...u, videoUrl]); setVideoUrl('') }}>
-              Retirer
-            </button>
-          </div>
-        )}
-      </div>
-
       <label className="flex items-center gap-3 min-h-11 text-sm font-semibold cursor-pointer">
         <input type="checkbox" className="w-5 h-5 accent-terracotta" checked={published} onChange={(e) => setPublished(e.target.checked)} />
         Publier cette tenue dans ma collection
       </label>
 
       {error && <p className="text-sm text-terracotta" role="alert">{error}</p>}
-      <button className="btn btn-primary w-full" type="submit" disabled={busy}>
-        {busy ? 'Enregistrement…' : outfit ? 'Enregistrer les modifications' : 'Ajouter à ma collection'}
+      <button className="btn btn-primary w-full" type="submit" disabled={busy || uploadingMedia}>
+        {uploadingMedia ? 'Envoi média en cours…' : busy ? 'Enregistrement…' : outfit ? 'Enregistrer les modifications' : 'Ajouter à ma collection'}
       </button>
     </form>
   )

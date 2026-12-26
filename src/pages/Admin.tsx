@@ -14,7 +14,6 @@ import VideosAdmin from '../components/VideosAdmin'
 import { usePageMeta } from '../lib/meta'
 import {
   checkIsAdmin,
-  DEFAULT_SOCIAL_JOURNEY,
   fetchSettings,
   saveSettingsAdmin,
   signInAdmin,
@@ -86,13 +85,17 @@ function Login({ onLogin }: { onLogin: () => void }) {
 function SettingsAdmin() {
   const { reload } = useSettings()
   const [form, setForm] = useState<SettingsData | null>(null)
+  const [savedSnapshot, setSavedSnapshot] = useState<SettingsData | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
     fetchSettings(true)
-      .then((data) => setForm({ ...data, socialJourney: data.socialJourney || DEFAULT_SOCIAL_JOURNEY }))
+      .then((data) => {
+        setForm(data)
+        setSavedSnapshot(data)
+      })
       .catch((cause) => setError(cause instanceof Error ? cause.message : 'Chargement impossible.'))
   }, [])
 
@@ -115,6 +118,7 @@ function SettingsAdmin() {
     setSaving(true)
     try {
       await saveSettingsAdmin(form)
+      setSavedSnapshot(form)
       await reload()
       setSaved(true)
       setTimeout(() => setSaved(false), 1800)
@@ -162,18 +166,45 @@ function SettingsAdmin() {
           <p className="text-xs text-muted mt-1">Ces textes apparaissent sous la grande photo de Mechide.</p>
         </div>
 
+        {/* Bloc des informations déjà sauvegardées */}
+        {savedSnapshot && (savedSnapshot.about.trim() || savedSnapshot.proJourney.trim() || savedSnapshot.socialJourney.trim()) ? (
+          <div className="bg-cream rounded-2xl p-4 space-y-3 border border-line">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-terracotta">Déjà enregistré et visible sur le site</p>
+            {savedSnapshot.about.trim() && (
+              <div>
+                <p className="text-xs font-bold text-ink">Présentation</p>
+                <p className="text-xs text-muted whitespace-pre-wrap mt-0.5">{savedSnapshot.about}</p>
+              </div>
+            )}
+            {savedSnapshot.proJourney.trim() && (
+              <div>
+                <p className="text-xs font-bold text-ink">Parcours professionnel</p>
+                <p className="text-xs text-muted whitespace-pre-wrap mt-0.5">{savedSnapshot.proJourney}</p>
+              </div>
+            )}
+            {savedSnapshot.socialJourney.trim() && (
+              <div>
+                <p className="text-xs font-bold text-ink">Expériences sociales</p>
+                <p className="text-xs text-muted whitespace-pre-wrap mt-0.5">{savedSnapshot.socialJourney}</p>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-xs text-muted bg-cream rounded-2xl p-3">Aucun texte « À propos » enregistré pour le moment. Remplissez les champs ci-dessous.</p>
+        )}
+
         <label className="block text-sm font-semibold">
-          Présentation générale
+          Modifier la présentation générale
           <textarea className="input mt-1 min-h-24" value={form.about} onChange={(e) => setForm({ ...form, about: e.target.value })} placeholder="Parlez de votre passion pour la mode et votre façon d’accompagner vos clientes…" />
         </label>
 
         <div className="grid sm:grid-cols-2 gap-3">
           <label className="text-sm font-semibold">
-            Parcours professionnel
+            Modifier le parcours professionnel
             <textarea className="input mt-1 min-h-28 text-sm" value={form.proJourney} onChange={(e) => setForm({ ...form, proJourney: e.target.value })} placeholder="Votre formation en stylisme modélisme, vos ateliers, vos spécialités…" />
           </label>
           <label className="text-sm font-semibold">
-            Expériences sociales (une par ligne)
+            Modifier les expériences sociales (une par ligne)
             <textarea className="input mt-1 min-h-28 text-sm" value={form.socialJourney} onChange={(e) => setForm({ ...form, socialJourney: e.target.value })} placeholder="Ex. Danse du 1er août 2022 en tant qu’Agodji..." />
           </label>
         </div>

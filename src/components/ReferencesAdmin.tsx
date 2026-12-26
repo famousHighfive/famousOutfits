@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { formatPrice } from '../lib/format'
 import { fetchAllOutfitsAdmin, type Outfit } from '../lib/store'
 
-/** Outil admin pour retrouver instantanément une tenue depuis sa référence panier, son nom ou sa description. */
+/** Outil admin pour retrouver instantanément une tenue depuis sa référence panier. */
 export default function ReferencesAdmin() {
   const [outfits, setOutfits] = useState<Outfit[]>([])
   const [query, setQuery] = useState('')
@@ -27,7 +27,7 @@ export default function ReferencesAdmin() {
           o.description.toLowerCase().includes(q) ||
           o.variants.some((v) => v.name.toLowerCase().includes(q)),
       )
-    : outfits
+    : []
 
   return (
     <section className="space-y-5">
@@ -35,7 +35,7 @@ export default function ReferencesAdmin() {
         <div>
           <h2 className="font-display text-3xl font-bold">Retrouver un modèle</h2>
           <p className="text-sm text-muted mt-1">
-            Collez une référence issue du PDF panier d’une cliente (ex. <strong>FO-7K3M9Q</strong>), un nom ou un mot de la description.
+            Collez la référence du PDF panier d’une cliente (ex. <strong>FO-7K3M9Q</strong>) ou un mot de la description pour afficher le modèle exact.
           </p>
         </div>
         <div className="relative">
@@ -44,14 +44,20 @@ export default function ReferencesAdmin() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Coller la référence (FO-...) ou chercher un modèle…"
+            placeholder="Coller la référence (FO-...) ici…"
             className="input !pl-11"
           />
         </div>
       </div>
 
-      {loading ? (
-        <div className="card p-6 text-sm text-muted">Chargement des modèles…</div>
+      {!q ? (
+        <div className="card p-10 text-center space-y-2 border-dashed">
+          <Search size={32} className="mx-auto text-muted/70" strokeWidth={1.5} />
+          <p className="font-semibold text-sm text-ink">Aucun modèle affiché pour le moment</p>
+          <p className="text-xs text-muted">Saisissez ou collez une référence ci-dessus pour faire apparaître l’article correspondant.</p>
+        </div>
+      ) : loading ? (
+        <div className="card p-6 text-sm text-muted">Recherche en cours…</div>
       ) : matches.length === 0 ? (
         <div className="card p-8 text-center space-y-2">
           <Shirt size={30} className="mx-auto text-muted" />
@@ -61,7 +67,7 @@ export default function ReferencesAdmin() {
       ) : (
         <div className="grid sm:grid-cols-2 gap-4">
           {matches.map((outfit) => (
-            <article key={outfit.id} className="card p-4 space-y-3">
+            <article key={outfit.id} className="card p-4 space-y-3 animate-fade-up">
               <div className="flex gap-3">
                 {outfit.coverPhoto ? (
                   <img src={outfit.coverPhoto} alt={outfit.name} className="w-20 h-24 rounded-xl object-cover bg-cream shrink-0" />

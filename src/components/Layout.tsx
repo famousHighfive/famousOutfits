@@ -181,15 +181,14 @@ export default function Layout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-[11px] uppercase tracking-[0.16em]" style={{ color: 'var(--fo-footer-muted)' }}>
-            <p>© {CURRENT_YEAR} FamousOutfits — Tous droits réservés</p>
+            <p>© {CURRENT_YEAR} FamousOutfits — Créé par FixWebSites</p>
             <div className="flex flex-wrap items-center gap-4">
               {mode === 'mechide' && (
                 <span className="inline-flex items-center gap-1 text-rose">
                   <Heart size={12} className="fill-rose" /> Édition Mechide
                 </span>
               )}
-              <span>Créé avec passion par Mechide</span>
-              <Link to="/admin" className="underline underline-offset-4 hover:text-white transition">Admin</Link>
+              <Link to="/admin" className="underline underline-offset-4 hover:text-white transition">Accès</Link>
             </div>
           </div>
         </div>
@@ -298,7 +297,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 </button>
               )}
               <Link to="/admin" className="flex items-center justify-between min-h-12 font-semibold text-muted border-b border-line" onClick={() => setMenu(false)}>
-                Espace administratrice<ArrowUpRight size={17} />
+                Accès<ArrowUpRight size={17} />
               </Link>
             </div>
 

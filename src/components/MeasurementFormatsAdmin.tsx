@@ -250,6 +250,16 @@ export default function MeasurementFormatsAdmin({
 
       {error && <p className="card p-3 text-sm text-terracotta" role="alert">{error}</p>}
 
+      {formats.length === 0 ? (
+        <div className="card p-8 text-center space-y-3 border-dashed">
+          <Layers size={30} className="mx-auto text-terracotta" strokeWidth={1.5} />
+          <h3 className="font-display text-2xl font-bold">Aucun format pour le moment</h3>
+          <p className="text-sm text-muted">Créez votre premier format de mesures (ex. Chemise homme, Robe bomba, Agavo…).</p>
+          <button type="button" className="btn btn-primary inline-flex text-sm" onClick={() => setEditing('new')}>
+            <Plus size={16} />Créer mon premier format
+          </button>
+        </div>
+      ) : (
       <div className={view === 'grid' ? 'grid sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'grid gap-3'}>
         {formats.map((format) => (
           <button
@@ -267,7 +277,6 @@ export default function MeasurementFormatsAdmin({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-display text-2xl font-bold leading-tight">{format.name}</h3>
-                  {format.custom && <span className="chip bg-rose/40 text-terracotta text-[10px]">Perso</span>}
                 </div>
                 <p className="text-xs text-muted mt-1">
                   {format.fields.length} mesure{format.fields.length > 1 ? 's' : ''} requise{format.fields.length > 1 ? 's' : ''} · {GARMENT_LABELS[format.garment]}
@@ -280,6 +289,7 @@ export default function MeasurementFormatsAdmin({
           </button>
         ))}
       </div>
+      )}
 
       {/* Modal détail d'un format */}
       {activeFormat && (
@@ -350,19 +360,17 @@ export default function MeasurementFormatsAdmin({
               >
                 <Pencil size={14} />Modifier
               </button>
-              {activeFormat.custom && (
-                <button
-                  type="button"
-                  className="btn btn-outline !px-3 text-xs text-terracotta"
-                  onClick={() => {
-                    const target = activeFormat
-                    setActiveFormat(null)
-                    setPendingDelete(target)
-                  }}
-                >
-                  <Trash2 size={14} />Supprimer
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-outline !px-3 text-xs text-terracotta"
+                onClick={() => {
+                  const target = activeFormat
+                  setActiveFormat(null)
+                  setPendingDelete(target)
+                }}
+              >
+                <Trash2 size={14} />Supprimer
+              </button>
             </div>
 
             <p className="text-[11px] text-muted flex items-center gap-1.5">
