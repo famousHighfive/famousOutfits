@@ -130,8 +130,28 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const replyCacheRef = useRef<Map<string, string>>(new Map())
+  const typingTimerRef = useRef<number | null>(null)
 
   const limitReached = sessionCount >= MAX_SESSION_MESSAGES
+
+  useEffect(() => {
+    return () => {
+      if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current)
+    }
+  }, [])
+
+  const replyWithTyping = (content: string, suggestions?: string[], delayMs = 650) => {
+    setBusy(true)
+    if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current)
+    typingTimerRef.current = window.setTimeout(() => {
+      typingTimerRef.current = null
+      setMessages((current) => [
+        ...current,
+        { id: crypto.randomUUID(), role: 'assistant', content, suggestions },
+      ])
+      setBusy(false)
+    }, delayMs)
+  }
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -156,7 +176,7 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
     setMessages(nextHistory)
     setDraft('')
 
-    // 1. Réponse instantanée gratuite (salutations & FAQ) — 0 appel Groq.
+    // 1. Réponse instantanée gratuite (salutations & FAQ) — 0 appel Groq, avec animation d'écriture.
     const askedQuestions = new Set(
       nextHistory
         .filter((item) => item.role === 'user')
@@ -164,10 +184,7 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
     )
     const instant = getInstantReply(clean, settings, askedQuestions)
     if (instant) {
-      setMessages((current) => [
-        ...current,
-        { id: crypto.randomUUID(), role: 'assistant', content: instant.content, suggestions: instant.suggestions },
-      ])
+      replyWithTyping(instant.content, instant.suggestions, 650)
       return
     }
 
@@ -175,10 +192,7 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
     const cacheKey = normalizeQuery(clean)
     const cachedReply = replyCacheRef.current.get(cacheKey)
     if (cachedReply) {
-      setMessages((current) => [
-        ...current,
-        { id: crypto.randomUUID(), role: 'assistant', content: cachedReply },
-      ])
+      replyWithTyping(cachedReply, undefined, 500)
       return
     }
 
@@ -192,14 +206,11 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
     }
 
     if (!navigator.onLine) {
-      setMessages((current) => [
-        ...current,
-        {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          content: 'Vous semblez hors ligne pour le moment. Dès que votre connexion revient, je pourrai vous répondre — ou vous pouvez écrire directement à Mechide sur WhatsApp.',
-        },
-      ])
+      replyWithTyping(
+        'Vous semblez hors ligne pour le moment. Dès que votre connexion revient, je pourrai vous répondre — ou vous pouvez écrire directement à Mechide sur WhatsApp.',
+        undefined,
+        450,
+      )
       return
     }
 
@@ -251,6 +262,11 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
   }
 
   const reset = () => {
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current)
+      typingTimerRef.current = null
+    }
+    setBusy(false)
     setMessages([{ id: 'welcome', role: 'assistant', content: settings.assistantWelcome, suggestions: SUGGESTIONS }])
     setError('')
   }
@@ -330,12 +346,12 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
           ))}
 
           {busy && (
-            <div className="flex items-end gap-2.5">
+            <div className="flex items-end gap-2.5 animate-fade-up" role="status" aria-live="polite" aria-label="Agossi est en train d’écrire">
               <AgossiAvatar size={30} />
-              <div className="bg-surface border border-line rounded-2xl rounded-bl-md px-4 py-3 flex items-center gap-1.5" aria-label="Agossi réfléchit">
-                <span className="w-2 h-2 rounded-full bg-terracotta/70 animate-bounce" style={{ animationDelay: '0ms' }} />
-                <span className="w-2 h-2 rounded-full bg-terracotta/70 animate-bounce" style={{ animationDelay: '120ms' }} />
-                <span className="w-2 h-2 rounded-full bg-terracotta/70 animate-bounce" style={{ animationDelay: '240ms' }} />
+              <div className="bg-surface border border-line rounded-2xl rounded-bl-md px-4 py-3.5 flex items-center gap-1.5 shadow-xs">
+                <span className="typing-dot w-2 h-2 rounded-full bg-terracotta" style={{ animationDelay: '0ms' }} />
+                <span className="typing-dot w-2 h-2 rounded-full bg-terracotta" style={{ animationDelay: '180ms' }} />
+                <span className="typing-dot w-2 h-2 rounded-full bg-terracotta" style={{ animationDelay: '360ms' }} />
               </div>
             </div>
           )}
