@@ -11,6 +11,7 @@ interface ChatEntry {
   id: string
   role: 'user' | 'assistant'
   content: string
+  suggestions?: string[]
 }
 
 const MAX_MESSAGE_LENGTH = 350
@@ -19,9 +20,16 @@ const SESSION_COUNT_KEY = 'famousoutfits_agossi_count'
 const COOLDOWN_MS = 3000
 
 const SUGGESTIONS = [
-  'Quelles tenues sont disponibles ?',
+  'Comment commander une tenue ?',
   'Comment prendre mes mesures ?',
-  'Comment commander sur WhatsApp ?',
+  'Comment contacter Mechide ?',
+]
+
+const FOLLOW_UP_SUGGESTIONS = [
+  'Comment commander une tenue ?',
+  'Comment prendre mes mesures ?',
+  'Comment contacter Mechide ?',
+  'Où voir les réalisations clientes ?',
 ]
 
 function readSessionCount(): number {
@@ -47,27 +55,52 @@ function normalizeQuery(value: string): string {
  * Réponses instantanées locales (0 appel Groq, 0 quota consommé)
  * pour les salutations et questions très fréquentes.
  */
-function getInstantReply(raw: string, settings: Settings): string | null {
+function getInstantReply(
+  raw: string,
+  settings: Settings,
+  askedQuestions: Set<string>,
+): { content: string; suggestions?: string[] } | null {
   const q = normalizeQuery(raw)
   if (!q) return null
+
+  const remainingSuggestions = (pool: string[]) => {
+    const filtered = pool.filter((s) => !askedQuestions.has(normalizeQuery(s)))
+    return (filtered.length > 0 ? filtered : SUGGESTIONS).slice(0, 3)
+  }
 
   // Ne pas intercepter les questions qui mentionnent une référence ou un prix précis.
   const isSpecific = /\b(fo-|prix|combien|coute|coutent|tarif|disponible|dispo|taille|wax|tissu|coupe|couleur|rouge|bleu|vert|noir|blanc|rose|jaune|robe|jupe|chemise|haut|boubou|short|sac|bomba|agavo)\b/.test(q)
 
   if (/^(bonjour|bonsoir|salut|hello|coucou|hi|hey|bjr|bsr|cc|yo)(\s+(agossi|mechide|tout le monde|madame|la team))?$/.test(q)) {
-    return 'Bonjour ! Je suis ravie de vous accueillir chez FamousOutfits. Souhaitez-vous découvrir la collection, commander une tenue ou en savoir plus sur la prise de mesures à distance ?'
+    return {
+      content: 'Bonjour ! Je suis ravie de vous accueillir chez FamousOutfits. Que souhaitez-vous savoir aujourd’hui ?',
+      suggestions: remainingSuggestions(SUGGESTIONS),
+    }
   }
 
   if (/^(merci|merci beaucoup|super merci|ok merci|d accord merci|parfait merci|au revoir|bye|a bientot|bonne journee|bonne soiree)(\s+(agossi|mechide))?$/.test(q)) {
-    return 'Avec grand plaisir ! N’hésitez pas si vous avez d’autres questions sur nos tenues ou si vous voulez échanger directement avec Mechide.'
+    return {
+      content: 'Avec grand plaisir ! Si vous avez besoin d’autre chose, voici quelques questions utiles :',
+      suggestions: remainingSuggestions(FOLLOW_UP_SUGGESTIONS),
+    }
   }
 
   if (!isSpecific && /(comment\s+(puis je\s+|je peux\s+|faire pour\s+)?commander|passer\s+(une\s+)?commande|comment\s+marche\s+le\s+panier|commander\s+sur\s+whatsapp)/.test(q)) {
-    return 'Pour commander, ajoutez simplement vos tenues favorites au panier (avec la variante et la taille), puis cliquez sur « Passer la commande (PDF) ». Envoyez ensuite ce PDF en privé à Mechide sur WhatsApp ou via les contacts de la page À propos pour confirmer.'
+    return {
+      content: 'Pour commander, ajoutez simplement vos tenues favorites au panier (avec la variante et la taille), puis cliquez sur « Passer la commande (PDF) ». Envoyez ensuite ce PDF en privé à Mechide sur WhatsApp ou via les contacts de la page À propos pour confirmer.',
+    }
   }
 
   if (!isSpecific && /(comment\s+prendre\s+mes\s+mesures|prise\s+de\s+mesures?|mesures?\s+a\s+distance|fiche\s+de\s+mesures?)/.test(q)) {
-    return 'Pas besoin de vous déplacer : Mechide peut vous envoyer une fiche de mesures (en lien privé, image ou PDF). Vous passez simplement chez un tailleur près de chez vous pour noter les mesures demandées (bomba, agavo, chemise, robe…), puis vous lui renvoyez le retour sur WhatsApp.'
+    return {
+      content: 'Pas besoin de vous déplacer : Mechide peut vous envoyer une fiche de mesures (en lien privé, image ou PDF). Vous passez simplement chez un tailleur près de chez vous pour noter les mesures demandées (bomba, agavo, chemise, robe…), puis vous lui renvoyez le retour sur WhatsApp.',
+    }
+  }
+
+  if (!isSpecific && /(ou\s+voir\s+les\s+realisations|realisations?\s+clientes?)/.test(q)) {
+    return {
+      content: 'Vous pouvez découvrir tous les modèles cousus pour nos clientes dans l’onglet Réalisations. Chaque carte propose plusieurs photos à faire glisser comme sur Instagram.',
+    }
   }
 
   if (!isSpecific && /(comment\s+(contacter|joindre)|contacter\s+mechide|prendre\s+(un\s+)?(rendez vous|rdv)|numero\s+(de\s+telephone|whatsapp)|votre\s+whatsapp|votre\s+email)/.test(q)) {
@@ -76,7 +109,9 @@ function getInstantReply(raw: string, settings: Settings): string | null {
     if (settings.phone) parts.push(`Téléphone (${settings.phone})`)
     if (settings.email) parts.push(`Email (${settings.email})`)
     const list = parts.length > 0 ? parts.join(', ') : 'les canaux indiqués sur la page À propos'
-    return `Vous pouvez contacter Mechide via ${list}. Vous trouverez aussi tous ses réseaux et le bouton « Prendre rendez-vous avec moi » sur la page À propos.`
+    return {
+      content: `Vous pouvez contacter Mechide via ${list}. Vous trouverez aussi tous ses réseaux et le bouton « Prendre rendez-vous avec moi » sur la page À propos.`,
+    }
   }
 
   return null
@@ -85,7 +120,7 @@ function getInstantReply(raw: string, settings: Settings): string | null {
 export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
   const { settings } = useSettings()
   const [messages, setMessages] = useState<ChatEntry[]>([
-    { id: 'welcome', role: 'assistant', content: settings.assistantWelcome },
+    { id: 'welcome', role: 'assistant', content: settings.assistantWelcome, suggestions: SUGGESTIONS },
   ])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
@@ -122,11 +157,16 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
     setDraft('')
 
     // 1. Réponse instantanée gratuite (salutations & FAQ) — 0 appel Groq.
-    const instant = getInstantReply(clean, settings)
+    const askedQuestions = new Set(
+      nextHistory
+        .filter((item) => item.role === 'user')
+        .map((item) => normalizeQuery(item.content)),
+    )
+    const instant = getInstantReply(clean, settings, askedQuestions)
     if (instant) {
       setMessages((current) => [
         ...current,
-        { id: crypto.randomUUID(), role: 'assistant', content: instant },
+        { id: crypto.randomUUID(), role: 'assistant', content: instant.content, suggestions: instant.suggestions },
       ])
       return
     }
@@ -211,7 +251,7 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
   }
 
   const reset = () => {
-    setMessages([{ id: 'welcome', role: 'assistant', content: settings.assistantWelcome }])
+    setMessages([{ id: 'welcome', role: 'assistant', content: settings.assistantWelcome, suggestions: SUGGESTIONS }])
     setError('')
   }
 
@@ -257,38 +297,37 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
         </header>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-ivory">
-          {messages.map((item) => (
-            <div
-              key={item.id}
-              className={`flex gap-2.5 ${item.role === 'user' ? 'justify-end' : 'justify-start items-end'}`}
-            >
-              {item.role === 'assistant' && <AgossiAvatar size={30} />}
-              <div
-                className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${
-                  item.role === 'user'
-                    ? 'chat-bubble-user bg-terracotta text-white rounded-br-md'
-                    : 'bg-surface border border-line text-ink rounded-bl-md'
-                }`}
-              >
-                {item.content}
+          {messages.map((item, idx) => (
+            <div key={item.id} className="space-y-2">
+              <div className={`flex gap-2.5 ${item.role === 'user' ? 'justify-end' : 'justify-start items-end'}`}>
+                {item.role === 'assistant' && <AgossiAvatar size={30} />}
+                <div
+                  className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${
+                    item.role === 'user'
+                      ? 'chat-bubble-user bg-terracotta text-white rounded-br-md'
+                      : 'bg-surface border border-line text-ink rounded-bl-md'
+                  }`}
+                >
+                  {item.content}
+                </div>
               </div>
+
+              {item.role === 'assistant' && item.suggestions && item.suggestions.length > 0 && idx === messages.length - 1 && !busy && (
+                <div className="flex flex-wrap gap-2 pl-10">
+                  {item.suggestions.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => void sendMessage(suggestion)}
+                      className="min-h-9 px-3 rounded-full border border-line bg-surface text-xs font-semibold text-ink hover:border-terracotta hover:text-terracotta transition cursor-pointer"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
-
-          {messages.length === 1 && !busy && (
-            <div className="flex flex-wrap gap-2 pt-1">
-              {SUGGESTIONS.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => void sendMessage(suggestion)}
-                  className="min-h-9 px-3 rounded-full border border-line bg-surface text-xs font-semibold text-ink hover:border-terracotta hover:text-terracotta transition cursor-pointer"
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-          )}
 
           {busy && (
             <div className="flex items-end gap-2.5">
