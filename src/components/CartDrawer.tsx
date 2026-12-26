@@ -2,7 +2,6 @@ import { CheckCircle2, Download, MessageCircle, Minus, Plus, ShoppingBag, Trash2
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatPrice } from '../lib/format'
-import { downloadOrderPdf } from '../lib/pdf'
 import { waLink } from '../theme'
 import { useCart } from './CartContext'
 import ModalPortal from './ModalPortal'
@@ -42,9 +41,10 @@ export default function CartDrawer() {
   const currency = items[0]?.currency || 'FCFA'
   const total = items.reduce((sum, i) => sum + (i.unitPrice ?? 0) * i.qty, 0)
 
-  const handleValidate = () => {
+  const handleValidate = async () => {
     if (items.length === 0) return
     const orderRef = generateOrderRef()
+    const { downloadOrderPdf } = await import('../lib/pdf')
     downloadOrderPdf({
       orderRef,
       clientName,
@@ -320,7 +320,7 @@ export default function CartDrawer() {
             </p>
 
             <div className="space-y-2 pt-1">
-              <button type="button" onClick={handleValidate} className="btn btn-primary w-full text-sm">
+              <button type="button" onClick={() => void handleValidate()} className="btn btn-primary w-full text-sm">
                 <Download size={16} />
                 Confirmer et télécharger le PDF
               </button>

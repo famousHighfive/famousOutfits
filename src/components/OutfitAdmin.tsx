@@ -17,6 +17,7 @@ import {
 } from '../lib/store'
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
+import ConfirmModal from './ConfirmModal'
 
 const MAX_PHOTOS = 5
 
@@ -38,6 +39,7 @@ function CategoriesManager({
 }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pendingCat, setPendingCat] = useState<Category | null>(null)
   const [error, setError] = useState('')
 
   const add = async () => {
@@ -53,11 +55,12 @@ function CategoriesManager({
     } finally { setBusy(false) }
   }
 
-  const remove = async (cat: Category) => {
-    if (!window.confirm(`Supprimer la catégorie « ${cat.name} » ?`)) return
+  const confirmRemove = async () => {
+    if (!pendingCat) return
     setBusy(true); setError('')
     try {
-      await deleteCategoryAdmin(cat.id)
+      await deleteCategoryAdmin(pendingCat.id)
+      setPendingCat(null)
       await onChange()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Suppression impossible.')
@@ -78,7 +81,7 @@ function CategoriesManager({
               type="button"
               aria-label={`Supprimer ${cat.name}`}
               disabled={busy}
-              onClick={() => void remove(cat)}
+              onClick={() => setPendingCat(cat)}
               className="ml-1 w-5 h-5 grid place-items-center text-muted hover:text-terracotta cursor-pointer"
             >
               <X size={12} />
@@ -100,6 +103,16 @@ function CategoriesManager({
         </button>
       </div>
       {error && <p className="text-xs text-terracotta" role="alert">{error}</p>}
+      {pendingCat && (
+        <ConfirmModal
+          title="Supprimer cette catégorie ?"
+          message={`La catégorie « ${pendingCat.name} » sera retirée de la liste.`}
+          confirmLabel="Supprimer"
+          busy={busy}
+          onCancel={() => setPendingCat(null)}
+          onConfirm={() => void confirmRemove()}
+        />
+      )}
     </div>
   )
 }
@@ -425,6 +438,8 @@ export default function OutfitAdmin() {
   const [showCats, setShowCats] = useState(false)
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Outfit | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
 
   const reload = async () => {
@@ -522,10 +537,7 @@ export default function OutfitAdmin() {
                 <button
                   type="button"
                   className="btn btn-outline !px-3 text-xs text-terracotta"
-                  onClick={() => {
-                    if (!window.confirm(`Supprimer « ${outfit.name} » ?`)) return
-                    void deleteOutfitAdmin(outfit).then(reload).catch((c) => setError(c instanceof Error ? c.message : 'Erreur'))
-                  }}
+                  onClick={() => setPendingDelete(outfit)}
                 >
                   <Trash2 size={14} />Supprimer
                 </button>
@@ -533,6 +545,23 @@ export default function OutfitAdmin() {
             </article>
           ))}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmModal
+          title="Supprimer cette tenue ?"
+          message={`« ${pendingDelete.name} » (${pendingDelete.reference}) et ses images seront définitivement supprimées.`}
+          confirmLabel="Supprimer"
+          busy={deleting}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setDeleting(true)
+            void deleteOutfitAdmin(pendingDelete)
+              .then(() => { setPendingDelete(null); return reload() })
+              .catch((c) => setError(c instanceof Error ? c.message : 'Suppression impossible.'))
+              .finally(() => setDeleting(false))
+          }}
+        />
       )}
     </section>
   )

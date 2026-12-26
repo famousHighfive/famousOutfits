@@ -61,9 +61,9 @@ function InstaCarousel({
               onClick={() => onZoom?.(index)}
               className={`w-full h-full object-cover ${onZoom ? 'cursor-zoom-in' : ''}`}
             />
-            {(photo.kind === 'inspiration' || photo.label) && (
+            {photo.label && (
               <span className="absolute top-3 left-3 chip bg-black/65 text-white backdrop-blur-xs">
-                {photo.kind === 'inspiration' ? 'Inspiration' : photo.label}
+                {photo.label}
               </span>
             )}
           </div>
@@ -307,7 +307,7 @@ export function RealisationDetail() {
         <ImageLightbox
           images={creation.photos.map((p) => ({
             src: p.url,
-            caption: p.kind === 'inspiration' ? `Inspiration${p.label ? ` — ${p.label}` : ''}` : p.label,
+            caption: p.label,
           }))}
           initialIndex={lightboxIndex}
           onClose={() => setLightboxIndex(null)}

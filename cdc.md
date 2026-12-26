@@ -42,7 +42,7 @@ Aucun paiement en ligne ni compte client : la confirmation finale se fait en pri
   - **« Passer la commande (PDF) »** génère et télécharge un PDF récapitulatif avec références, tailles, quantités et prix.
   - Invite la cliente à **envoyer le PDF en privé à Mechide** avec lien direct WhatsApp et redirection vers la page de contacts.
 - **Réalisations (`/realisations` & `/realisations/:id`)** :
-  - **Carrousel glissable style Instagram** jusqu’à **5 photos** (réalisations + modèle d’inspiration).
+  - **Carrousel glissable style Instagram** jusqu’à **5 photos** choisies librement par la styliste (avec zoom).
   - Vidéo optionnelle.
   - **Aucun champ de date d’accord client** dans le formulaire.
   - Champs optionnels pour **promouvoir l’activité de la cliente** et lui laisser **un petit mot**.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { MessageCircle, RotateCcw, Send, Sparkles, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import type { Settings } from '../lib/store'
 import { waLink } from '../theme'
 import AgossiAvatar from './AgossiAvatar'
 import ModalPortal from './ModalPortal'
@@ -12,11 +13,74 @@ interface ChatEntry {
   content: string
 }
 
+const MAX_MESSAGE_LENGTH = 350
+const MAX_SESSION_MESSAGES = 10
+const SESSION_COUNT_KEY = 'famousoutfits_agossi_count'
+const COOLDOWN_MS = 3000
+
 const SUGGESTIONS = [
   'Quelles tenues sont disponibles ?',
   'Comment prendre mes mesures ?',
   'Comment commander sur WhatsApp ?',
 ]
+
+function readSessionCount(): number {
+  try {
+    const n = Number(sessionStorage.getItem(SESSION_COUNT_KEY) ?? '0')
+    return Number.isFinite(n) && n >= 0 ? n : 0
+  } catch {
+    return 0
+  }
+}
+
+function normalizeQuery(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Réponses instantanées locales (0 appel Groq, 0 quota consommé)
+ * pour les salutations et questions très fréquentes.
+ */
+function getInstantReply(raw: string, settings: Settings): string | null {
+  const q = normalizeQuery(raw)
+  if (!q) return null
+
+  // Ne pas intercepter les questions qui mentionnent une référence ou un prix précis.
+  const isSpecific = /\b(fo-|prix|combien|coute|coutent|tarif|disponible|dispo|taille|wax|tissu|coupe|couleur|rouge|bleu|vert|noir|blanc|rose|jaune|robe|jupe|chemise|haut|boubou|short|sac|bomba|agavo)\b/.test(q)
+
+  if (/^(bonjour|bonsoir|salut|hello|coucou|hi|hey|bjr|bsr|cc|yo)(\s+(agossi|mechide|tout le monde|madame|la team))?$/.test(q)) {
+    return 'Bonjour ! Je suis ravie de vous accueillir chez FamousOutfits. Souhaitez-vous découvrir la collection, commander une tenue ou en savoir plus sur la prise de mesures à distance ?'
+  }
+
+  if (/^(merci|merci beaucoup|super merci|ok merci|d accord merci|parfait merci|au revoir|bye|a bientot|bonne journee|bonne soiree)(\s+(agossi|mechide))?$/.test(q)) {
+    return 'Avec grand plaisir ! N’hésitez pas si vous avez d’autres questions sur nos tenues ou si vous voulez échanger directement avec Mechide.'
+  }
+
+  if (!isSpecific && /(comment\s+(puis je\s+|je peux\s+|faire pour\s+)?commander|passer\s+(une\s+)?commande|comment\s+marche\s+le\s+panier|commander\s+sur\s+whatsapp)/.test(q)) {
+    return 'Pour commander, ajoutez simplement vos tenues favorites au panier (avec la variante et la taille), puis cliquez sur « Passer la commande (PDF) ». Envoyez ensuite ce PDF en privé à Mechide sur WhatsApp ou via les contacts de la page À propos pour confirmer.'
+  }
+
+  if (!isSpecific && /(comment\s+prendre\s+mes\s+mesures|prise\s+de\s+mesures?|mesures?\s+a\s+distance|fiche\s+de\s+mesures?)/.test(q)) {
+    return 'Pas besoin de vous déplacer : Mechide peut vous envoyer une fiche de mesures (en lien privé, image ou PDF). Vous passez simplement chez un tailleur près de chez vous pour noter les mesures demandées (bomba, agavo, chemise, robe…), puis vous lui renvoyez le retour sur WhatsApp.'
+  }
+
+  if (!isSpecific && /(comment\s+(contacter|joindre)|contacter\s+mechide|prendre\s+(un\s+)?(rendez vous|rdv)|numero\s+(de\s+telephone|whatsapp)|votre\s+whatsapp|votre\s+email)/.test(q)) {
+    const parts: string[] = []
+    if (settings.whatsapp) parts.push(`WhatsApp (+${settings.whatsapp.replace(/[^0-9]/g, '')})`)
+    if (settings.phone) parts.push(`Téléphone (${settings.phone})`)
+    if (settings.email) parts.push(`Email (${settings.email})`)
+    const list = parts.length > 0 ? parts.join(', ') : 'les canaux indiqués sur la page À propos'
+    return `Vous pouvez contacter Mechide via ${list}. Vous trouverez aussi tous ses réseaux et le bouton « Prendre rendez-vous avec moi » sur la page À propos.`
+  }
+
+  return null
+}
 
 export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
   const { settings } = useSettings()
@@ -25,9 +89,14 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
   ])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  const [sessionCount, setSessionCount] = useState<number>(readSessionCount)
+  const [cooldownUntil, setCooldownUntil] = useState(0)
   const [error, setError] = useState('')
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const replyCacheRef = useRef<Map<string, string>>(new Map())
+
+  const limitReached = sessionCount >= MAX_SESSION_MESSAGES
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -43,7 +112,7 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
   }, [onClose])
 
   const sendMessage = async (text: string) => {
-    const clean = text.trim()
+    const clean = text.trim().slice(0, MAX_MESSAGE_LENGTH)
     if (!clean || busy) return
     setError('')
 
@@ -52,16 +121,59 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
     setMessages(nextHistory)
     setDraft('')
 
+    // 1. Réponse instantanée gratuite (salutations & FAQ) — 0 appel Groq.
+    const instant = getInstantReply(clean, settings)
+    if (instant) {
+      setMessages((current) => [
+        ...current,
+        { id: crypto.randomUUID(), role: 'assistant', content: instant },
+      ])
+      return
+    }
+
+    // 2. Cache de session pour éviter de consommer du quota sur une question déjà posée.
+    const cacheKey = normalizeQuery(clean)
+    const cachedReply = replyCacheRef.current.get(cacheKey)
+    if (cachedReply) {
+      setMessages((current) => [
+        ...current,
+        { id: crypto.randomUUID(), role: 'assistant', content: cachedReply },
+      ])
+      return
+    }
+
+    if (limitReached) {
+      setError('Vous avez atteint la limite de cette session (10 questions IA). Écrivez directement à Mechide sur WhatsApp pour continuer.')
+      return
+    }
+    if (Date.now() < cooldownUntil) {
+      setError('Patientez quelques secondes avant d’envoyer un autre message.')
+      return
+    }
+
+    if (!navigator.onLine) {
+      setMessages((current) => [
+        ...current,
+        {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: 'Vous semblez hors ligne pour le moment. Dès que votre connexion revient, je pourrai vous répondre — ou vous pouvez écrire directement à Mechide sur WhatsApp.',
+        },
+      ])
+      return
+    }
+
     if (!supabase) {
-      setError('Agossi sera disponible dès que Supabase sera connecté.')
+      setError('Agossi n’est pas encore connectée. Contactez l’atelier directement sur WhatsApp.')
       return
     }
 
     setBusy(true)
+    setCooldownUntil(Date.now() + COOLDOWN_MS)
     try {
       const payload = nextHistory
         .filter((item) => item.id !== 'welcome')
-        .slice(-10)
+        .slice(-6)
         .map(({ role, content }) => ({ role, content }))
 
       const { data, error: invokeError } = await supabase.functions.invoke('agossi-chat', {
@@ -69,19 +181,25 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
       })
 
       if (invokeError) {
-        throw new Error(invokeError.message || 'Agossi n’a pas pu répondre.')
+        throw new Error(invokeError.message || 'Agossi est momentanément indisponible.')
       }
 
       const reply = (data as { reply?: string; error?: string } | null)
       if (reply?.error) throw new Error(reply.error)
       if (!reply?.reply) throw new Error('Réponse vide reçue d’Agossi.')
 
+      replyCacheRef.current.set(cacheKey, reply.reply)
+
+      const nextCount = sessionCount + 1
+      setSessionCount(nextCount)
+      try { sessionStorage.setItem(SESSION_COUNT_KEY, String(nextCount)) } catch { /* ignore */ }
+
       setMessages((current) => [
         ...current,
         { id: crypto.randomUUID(), role: 'assistant', content: reply.reply! },
       ])
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Erreur de communication avec Agossi.')
+      setError(cause instanceof Error ? cause.message : 'Agossi est momentanément hors ligne. Contactez Mechide sur WhatsApp.')
     } finally {
       setBusy(false)
     }
@@ -203,26 +321,32 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
           <div ref={endRef} />
         </div>
 
-        <form onSubmit={handleSubmit} className="p-3 border-t border-line bg-surface flex items-center gap-2 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <input
-            ref={inputRef}
-            type="text"
-            value={draft}
-            maxLength={700}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Posez une question à Agossi…"
-            aria-label="Message pour Agossi"
-            className="input !min-h-11 !py-2 !rounded-full text-sm flex-1"
-            disabled={busy}
-          />
-          <button
-            type="submit"
-            disabled={busy || !draft.trim()}
-            aria-label="Envoyer le message"
-            className="btn btn-primary !p-0 w-11 h-11 shrink-0 disabled:opacity-45"
-          >
-            <Send size={17} />
-          </button>
+        <form onSubmit={handleSubmit} className="p-3 border-t border-line bg-surface space-y-1.5 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="flex items-center gap-2">
+            <input
+              ref={inputRef}
+              type="text"
+              value={draft}
+              maxLength={MAX_MESSAGE_LENGTH}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder={limitReached ? 'Limite de session atteinte' : 'Posez une question à Agossi…'}
+              aria-label="Message pour Agossi"
+              className="input !min-h-11 !py-2 !rounded-full text-sm flex-1"
+              disabled={busy || limitReached}
+            />
+            <button
+              type="submit"
+              disabled={busy || limitReached || !draft.trim()}
+              aria-label="Envoyer le message"
+              className="btn btn-primary !p-0 w-11 h-11 shrink-0 disabled:opacity-45"
+            >
+              <Send size={17} />
+            </button>
+          </div>
+          <div className="flex items-center justify-between px-2 text-[10px] text-muted">
+            <span>{Math.max(0, MAX_SESSION_MESSAGES - sessionCount)} question(s) restante(s)</span>
+            {draft.length > 260 && <span>{draft.length}/{MAX_MESSAGE_LENGTH}</span>}
+          </div>
         </form>
       </div>
     </div>

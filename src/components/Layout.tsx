@@ -5,13 +5,14 @@ import { safeExternalUrl } from '../theme'
 import AgossiAvatar from './AgossiAvatar'
 import { FacebookIcon, InstagramIcon, YoutubeIcon } from './BrandIcons'
 import { useCart } from './CartContext'
-import CartDrawer from './CartDrawer'
 import ModalPortal from './ModalPortal'
 import { useSettings } from './SettingsContext'
 import { useTheme } from './ThemeProvider'
 import { ThemePickerGrid, ThemeToggleCompact } from './ThemeToggle'
 
 const AgossiChatDrawer = lazy(() => import('./AgossiChat'))
+const CartDrawer = lazy(() => import('./CartDrawer'))
+const CURRENT_YEAR = new Date().getFullYear()
 
 const NAV = [
   { to: '/', label: 'Accueil', icon: House },
@@ -54,7 +55,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const { settings } = useSettings()
-  const { count, openCart } = useCart()
+  const { count, isOpen: cartOpen, openCart } = useCart()
   const { mode } = useTheme()
   const loc = useLocation()
 
@@ -180,7 +181,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-[11px] uppercase tracking-[0.16em]" style={{ color: 'var(--fo-footer-muted)' }}>
-            <p>© {new Date().getFullYear()} FamousOutfits — Tous droits réservés</p>
+            <p>© {CURRENT_YEAR} FamousOutfits — Tous droits réservés</p>
             <div className="flex flex-wrap items-center gap-4">
               {mode === 'mechide' && (
                 <span className="inline-flex items-center gap-1 text-rose">
@@ -216,7 +217,11 @@ export default function Layout({ children }: { children: ReactNode }) {
         </Suspense>
       )}
 
-      <CartDrawer />
+      {cartOpen && (
+        <Suspense fallback={null}>
+          <CartDrawer />
+        </Suspense>
+      )}
 
       {/* Navigation mobile fixe en bas */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 surface-nav backdrop-blur-xl pb-[env(safe-area-inset-bottom)]" aria-label="Navigation principale mobile">

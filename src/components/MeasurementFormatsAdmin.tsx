@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { GARMENT_LABELS, MEASURE_CATALOG, type GarmentType, type MeasureDef } from '../config/measures'
 import { downloadFormatImage, downloadTicketPdf } from '../lib/pdf'
 import { deleteFormatAdmin, fetchFormatsAdmin, saveFormatAdmin, type MeasurementFormat } from '../lib/store'
+import ConfirmModal from './ConfirmModal'
 import ModalPortal from './ModalPortal'
 
 function FormatForm({
@@ -159,6 +160,8 @@ export default function MeasurementFormatsAdmin({
   const [view, setView] = useState<'grid' | 'list'>('grid')
   const [activeFormat, setActiveFormat] = useState<MeasurementFormat | null>(null)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<MeasurementFormat | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [sharedMsg, setSharedMsg] = useState('')
   const [error, setError] = useState('')
 
@@ -352,10 +355,9 @@ export default function MeasurementFormatsAdmin({
                   type="button"
                   className="btn btn-outline !px-3 text-xs text-terracotta"
                   onClick={() => {
-                    if (!window.confirm(`Supprimer le format « ${activeFormat.name} » ?`)) return
-                    const id = activeFormat.id
+                    const target = activeFormat
                     setActiveFormat(null)
-                    void deleteFormatAdmin(id).then(reload).catch((c) => setError(c instanceof Error ? c.message : 'Erreur'))
+                    setPendingDelete(target)
                   }}
                 >
                   <Trash2 size={14} />Supprimer
@@ -369,6 +371,23 @@ export default function MeasurementFormatsAdmin({
           </div>
         </div>
         </ModalPortal>
+      )}
+
+      {pendingDelete && (
+        <ConfirmModal
+          title="Supprimer ce format ?"
+          message={`Le format « ${pendingDelete.name} » sera supprimé. Les tickets déjà créés conservent leurs mesures.`}
+          confirmLabel="Supprimer"
+          busy={deleting}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setDeleting(true)
+            void deleteFormatAdmin(pendingDelete.id)
+              .then(() => { setPendingDelete(null); return reload() })
+              .catch((c) => setError(c instanceof Error ? c.message : 'Suppression impossible.'))
+              .finally(() => setDeleting(false))
+          }}
+        />
       )}
     </section>
   )

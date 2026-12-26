@@ -11,6 +11,7 @@ import {
 } from '../lib/store'
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
+import ConfirmModal from './ConfirmModal'
 
 const MAX_PHOTOS = 5
 
@@ -31,11 +32,9 @@ function CreationForm({
   const [clientName, setClientName] = useState(creation?.clientName ?? '')
   const [clientPromo, setClientPromo] = useState(creation?.clientPromo ?? '')
   const [clientNote, setClientNote] = useState(creation?.clientNote ?? '')
-  const [date, setDate] = useState(creation?.date ?? new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(() => creation?.date ?? new Date().toISOString().slice(0, 10))
   const [published, setPublished] = useState(creation?.published ?? true)
   const [photoLink, setPhotoLink] = useState('')
-  const [photoLinkLabel, setPhotoLinkLabel] = useState('')
-  const [photoLinkKind, setPhotoLinkKind] = useState<'realisation' | 'inspiration'>('realisation')
   const [removedUrls, setRemovedUrls] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -44,7 +43,7 @@ function CreationForm({
 
   const uploadPhotos = async (files: FileList | null) => {
     if (!files?.length) return
-    if (remaining <= 0) { setError(`Maximum ${MAX_PHOTOS} photos par réalisation.`); return }
+    if (remaining <= 0) { setError(`Maximum ${MAX_PHOTOS} photos par post.`); return }
     const slice = Array.from(files).slice(0, remaining)
     setBusy(true); setError('')
     try {
@@ -61,12 +60,11 @@ function CreationForm({
 
   const addPhotoByLink = () => {
     setError('')
-    if (remaining <= 0) { setError(`Maximum ${MAX_PHOTOS} photos par réalisation.`); return }
+    if (remaining <= 0) { setError(`Maximum ${MAX_PHOTOS} photos par post.`); return }
     const safe = safeExternalUrl(photoLink)
     if (!safe) { setError('Collez un lien image valide (https://...).'); return }
-    setPhotos((curr) => [...curr, { url: safe, label: photoLinkLabel.trim(), kind: photoLinkKind }])
+    setPhotos((curr) => [...curr, { url: safe, label: '', kind: 'realisation' }])
     setPhotoLink('')
-    setPhotoLinkLabel('')
   }
 
   const uploadVideo = async (file?: File) => {
@@ -84,7 +82,7 @@ function CreationForm({
   const save = async (event: FormEvent) => {
     event.preventDefault()
     if (!title.trim()) { setError('Donnez un titre à cette réalisation.'); return }
-    if (photos.length === 0) { setError('Ajoutez au moins une photo (upload ou lien).'); return }
+    if (photos.length === 0) { setError('Ajoutez au moins une photo du modèle (upload ou lien).'); return }
     const cleanVideo = videoUrl.trim()
     if (cleanVideo && !safeExternalUrl(cleanVideo)) {
       setError('Le lien vidéo doit commencer par https:// ou http://.')
@@ -98,7 +96,7 @@ function CreationForm({
           title: title.trim(),
           fabric: fabric.trim(),
           description: description.trim(),
-          photos: photos.slice(0, MAX_PHOTOS),
+          photos: photos.slice(0, MAX_PHOTOS).map((p) => ({ ...p, kind: 'realisation' })),
           videoUrl: cleanVideo,
           clientName: clientName.trim() || null,
           clientPromo: clientPromo.trim(),
@@ -119,9 +117,72 @@ function CreationForm({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="font-display text-3xl font-bold">{creation ? 'Modifier la réalisation' : 'Nouvelle réalisation cliente'}</h3>
-          <p className="text-xs text-muted mt-1">Ajoutez jusqu’à 5 photos glissables comme sur Instagram (et même le modèle d’inspiration).</p>
+          <p className="text-xs text-muted mt-1">Ajoutez jusqu’à 5 photos au post (le modèle sur la cliente, les détails, etc.).</p>
         </div>
         <button type="button" className="btn btn-outline text-sm shrink-0" onClick={onCancel}><X size={15} />Annuler</button>
+      </div>
+
+      {/* Bloc photos mis en avant tout en haut */}
+      <div className="bg-cream rounded-2xl p-4 space-y-3 border border-terracotta/20">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="font-semibold flex items-center gap-2">
+              <ImagePlus size={18} className="text-terracotta" />
+              Photos du modèle ({photos.length}/{MAX_PHOTOS})
+            </h4>
+            <p className="text-xs text-muted mt-0.5">Téléversez ou collez jusqu’à {MAX_PHOTOS} photos glissables comme sur Instagram.</p>
+          </div>
+          <label className={`btn btn-primary !px-3.5 text-xs shrink-0 ${remaining <= 0 || busy ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
+            <Upload size={14} />{busy ? 'Envoi…' : `Ajouter des photos (${remaining} max)`}
+            <input type="file" accept="image/*" multiple className="sr-only" disabled={remaining <= 0 || busy} onChange={(e) => { void uploadPhotos(e.target.files); e.target.value = '' }} />
+          </label>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            className="input !min-h-11 text-sm"
+            type="url"
+            value={photoLink}
+            onChange={(e) => setPhotoLink(e.target.value)}
+            placeholder="Ou coller le lien d’une photo (https://...)"
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addPhotoByLink() } }}
+          />
+          <button type="button" className="btn btn-outline !min-h-11 text-xs shrink-0" disabled={remaining <= 0} onClick={addPhotoByLink}>
+            <Link2 size={14} />Ajouter le lien
+          </button>
+        </div>
+
+        {photos.length > 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+            {photos.map((photo, index) => (
+              <div key={index} className="relative rounded-2xl overflow-hidden bg-surface border border-line group">
+                <img src={photo.url} alt={`Photo ${index + 1}`} className="w-full aspect-square object-cover" />
+                <span className="absolute top-1.5 left-1.5 chip bg-black/65 text-white !text-[10px] !px-2 !py-0.5">
+                  {index + 1}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Retirer la photo ${index + 1}`}
+                  onClick={() => { setRemovedUrls((u) => [...u, photo.url]); setPhotos((curr) => curr.filter((_, i) => i !== index)) }}
+                  className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-black/70 text-white grid place-items-center cursor-pointer hover:bg-red-600 transition"
+                >
+                  <Trash2 size={14} />
+                </button>
+                <input
+                  className="w-full px-2 py-1.5 text-[11px] bg-surface border-t border-line focus:outline-none"
+                  value={photo.label}
+                  onChange={(e) => setPhotos((curr) => curr.map((p, i) => i === index ? { ...p, label: e.target.value } : p))}
+                  placeholder="Légende (opt.)"
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-5 rounded-2xl border border-dashed border-line bg-surface/60 text-center text-xs text-muted flex flex-col items-center gap-1.5">
+            <ImagePlus size={22} className="text-terracotta" />
+            <span>Ajoutez ici les photos du modèle porté par la cliente (1 à {MAX_PHOTOS} photos).</span>
+          </div>
+        )}
       </div>
 
       <div className="grid sm:grid-cols-2 gap-3">
@@ -151,7 +212,6 @@ function CreationForm({
         </label>
       </div>
 
-      {/* Mise en avant de la cliente & petit mot */}
       <div className="grid sm:grid-cols-2 gap-3">
         <label className="text-sm font-semibold">
           Promouvoir l’activité de la cliente (optionnel)
@@ -161,70 +221,6 @@ function CreationForm({
           Petit mot à la cliente (optionnel)
           <textarea className="input mt-1 min-h-20 text-sm" value={clientNote} onChange={(e) => setClientNote(e.target.value)} placeholder="Ex. Merci pour ta confiance ! Tu étais radieuse…" />
         </label>
-      </div>
-
-      {/* Photos (max 5, upload OU lien, tag Réalisation / Inspiration) */}
-      <div className="border-t border-line pt-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 className="font-semibold">Photos ({photos.length}/{MAX_PHOTOS})</h4>
-            <p className="text-xs text-muted">Cochez « Inspiration » pour montrer le modèle dont vous vous êtes inspirée.</p>
-          </div>
-          <label className={`btn btn-outline text-xs shrink-0 ${remaining <= 0 || busy ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
-            <Upload size={14} />Téléverser ({remaining} max)
-            <input type="file" accept="image/*" multiple className="sr-only" disabled={remaining <= 0 || busy} onChange={(e) => { void uploadPhotos(e.target.files); e.target.value = '' }} />
-          </label>
-        </div>
-
-        <div className="bg-cream rounded-2xl p-3 grid sm:grid-cols-[1fr_140px_130px_auto] gap-2">
-          <input className="input !min-h-11 text-sm" type="url" value={photoLink} onChange={(e) => setPhotoLink(e.target.value)} placeholder="Ou coller un lien image (https://...)" />
-          <input className="input !min-h-11 text-sm" value={photoLinkLabel} onChange={(e) => setPhotoLinkLabel(e.target.value)} placeholder="Légende" />
-          <select className="input !min-h-11 text-sm" value={photoLinkKind} onChange={(e) => setPhotoLinkKind(e.target.value as 'realisation' | 'inspiration')}>
-            <option value="realisation">Réalisation</option>
-            <option value="inspiration">Inspiration</option>
-          </select>
-          <button type="button" className="btn btn-outline !min-h-11 text-xs shrink-0" disabled={remaining <= 0} onClick={addPhotoByLink}>
-            <Link2 size={14} />Ajouter
-          </button>
-        </div>
-
-        <div className="grid gap-2.5">
-          {photos.map((photo, index) => (
-            <div key={index} className="flex gap-3 items-center bg-cream p-3 rounded-2xl">
-              <img src={photo.url} alt="" className="w-16 h-16 rounded-xl object-cover shrink-0 bg-surface" />
-              <div className="flex-1 min-w-0 grid sm:grid-cols-[1fr_140px] gap-2">
-                <input
-                  className="input !min-h-10 !py-1 text-sm"
-                  value={photo.label}
-                  onChange={(e) => setPhotos((curr) => curr.map((p, i) => i === index ? { ...p, label: e.target.value } : p))}
-                  placeholder="Légende (ex. Dos du modèle, Détail col)"
-                />
-                <select
-                  className="input !min-h-10 !py-1 text-xs"
-                  value={photo.kind}
-                  onChange={(e) => setPhotos((curr) => curr.map((p, i) => i === index ? { ...p, kind: e.target.value as 'realisation' | 'inspiration' } : p))}
-                >
-                  <option value="realisation">Réalisation</option>
-                  <option value="inspiration">Inspiration</option>
-                </select>
-              </div>
-              <button
-                type="button"
-                aria-label="Retirer cette photo"
-                className="w-9 h-9 rounded-full grid place-items-center text-terracotta hover:bg-surface cursor-pointer shrink-0"
-                onClick={() => { setRemovedUrls((u) => [...u, photo.url]); setPhotos((curr) => curr.filter((_, i) => i !== index)) }}
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          ))}
-          {photos.length === 0 && (
-            <div className="p-4 rounded-2xl border border-dashed border-line text-center text-xs text-muted flex flex-col items-center gap-1.5">
-              <ImagePlus size={20} />
-              Ajoutez entre 1 et {MAX_PHOTOS} photos (upload ou lien).
-            </div>
-          )}
-        </div>
       </div>
 
       {/* Vidéo optionnelle */}
@@ -264,6 +260,8 @@ export default function CreationsAdmin() {
   const [creations, setCreations] = useState<Creation[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Creation | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
 
   const reload = async () => {
@@ -287,7 +285,7 @@ export default function CreationsAdmin() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-3xl font-bold">Mes réalisations</h2>
-          <p className="text-sm text-muted mt-1">Modèles cousus pour vos clientes (carrousel jusqu’à 5 photos + inspiration).</p>
+          <p className="text-sm text-muted mt-1">Postez vos créations portées par vos clientes (jusqu’à 5 photos glissables).</p>
         </div>
         <button type="button" className="btn btn-primary !px-3.5 text-sm shrink-0" onClick={() => setEditing('new')}>
           <Plus size={16} />Nouvelle
@@ -331,10 +329,7 @@ export default function CreationsAdmin() {
                 <button
                   type="button"
                   className="btn btn-outline !px-3 text-xs text-terracotta"
-                  onClick={() => {
-                    if (!window.confirm(`Supprimer « ${creation.title} » ?`)) return
-                    void deleteCreationAdmin(creation).then(reload).catch((c) => setError(c instanceof Error ? c.message : 'Erreur'))
-                  }}
+                  onClick={() => setPendingDelete(creation)}
                 >
                   <Trash2 size={14} />Supprimer
                 </button>
@@ -342,6 +337,23 @@ export default function CreationsAdmin() {
             </article>
           ))}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmModal
+          title="Supprimer cette réalisation ?"
+          message={`« ${pendingDelete.title} » et ses médias seront définitivement retirés.`}
+          confirmLabel="Supprimer"
+          busy={deleting}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setDeleting(true)
+            void deleteCreationAdmin(pendingDelete)
+              .then(() => { setPendingDelete(null); return reload() })
+              .catch((c) => setError(c instanceof Error ? c.message : 'Suppression impossible.'))
+              .finally(() => setDeleting(false))
+          }}
+        />
       )}
     </section>
   )

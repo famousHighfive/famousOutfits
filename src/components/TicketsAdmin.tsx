@@ -14,6 +14,7 @@ import {
   type Ticket,
 } from '../lib/store'
 import { waLink } from '../theme'
+import ConfirmModal from './ConfirmModal'
 import { useSettings } from './SettingsContext'
 
 const STATUS = {
@@ -47,6 +48,8 @@ export default function TicketsAdmin({ preselectedFormatId }: { preselectedForma
   const [realDrafts, setRealDrafts] = useState<Record<string, Record<string, string>>>({})
   const [savingRealId, setSavingRealId] = useState<string | null>(null)
   const [savedRealId, setSavedRealId] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Ticket | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -391,10 +394,7 @@ export default function TicketsAdmin({ preselectedFormatId }: { preselectedForma
                     <button
                       type="button"
                       className="btn btn-outline !px-3 text-xs text-terracotta"
-                      onClick={() => {
-                        if (!window.confirm(`Supprimer le ticket de « ${ticket.client} » ?`)) return
-                        void deleteTicketAdmin(ticket.id).then(reload).catch((c) => setError(c instanceof Error ? c.message : 'Erreur'))
-                      }}
+                      onClick={() => setPendingDelete(ticket)}
                     >
                       <Trash2 size={14} />
                     </button>
@@ -433,6 +433,23 @@ export default function TicketsAdmin({ preselectedFormatId }: { preselectedForma
           </div>
         )}
       </section>
+
+      {pendingDelete && (
+        <ConfirmModal
+          title="Supprimer ce ticket ?"
+          message={`La fiche de mesures de « ${pendingDelete.client} » et ses valeurs associées seront supprimées.`}
+          confirmLabel="Supprimer"
+          busy={deleting}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setDeleting(true)
+            void deleteTicketAdmin(pendingDelete.id)
+              .then(() => { setPendingDelete(null); return reload() })
+              .catch((c) => setError(c instanceof Error ? c.message : 'Suppression impossible.'))
+              .finally(() => setDeleting(false))
+          }}
+        />
+      )}
     </div>
   )
 }
