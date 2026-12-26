@@ -1,11 +1,18 @@
 -- =============================================================================
 -- FamousOutfits — Schéma de production Supabase / PostgreSQL (unique & idempotent)
--- Exécuter avec : supabase db push   ou   dans l'éditeur SQL Supabase.
--- Aucune donnée de démonstration n'est insérée ici (uniquement les réglages vides
--- et les formats de mesures par défaut de l'atelier).
+-- Réécrit proprement pour la v3 (pré-prod). Exécuter dans SQL Editor Supabase.
 -- =============================================================================
 
 create extension if not exists pgcrypto;
+
+-- Utilitaire interne : génère une référence courte lisible (ex. FO-7K3M9Q)
+create or replace function public.gen_outfit_ref()
+returns text
+language sql
+volatile
+as $$
+  select 'FO-' || upper(substr(replace(encode(gen_random_bytes(5), 'hex'), '0', '9'), 1, 6));
+$$;
 
 -- -----------------------------------------------------------------------------
 -- 1. Administratrice unique
@@ -29,10 +36,31 @@ as $$
 $$;
 
 -- -----------------------------------------------------------------------------
--- 2. Collection (tenues & variantes de tissu / motif)
+-- 2. Catégories de la collection
+-- -----------------------------------------------------------------------------
+create table if not exists public.categories (
+  id uuid primary key default gen_random_uuid(),
+  nom text not null unique check (char_length(btrim(nom)) > 0),
+  ordre integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+insert into public.categories (nom, ordre)
+values
+  ('Robes', 1),
+  ('Hauts', 2),
+  ('Jupes', 3),
+  ('Ensembles', 4),
+  ('Sacs & accessoires', 5),
+  ('Boubous', 6)
+on conflict (nom) do nothing;
+
+-- -----------------------------------------------------------------------------
+-- 3. Collection (tenues & variantes de tissu / motif, max 5 images)
 -- -----------------------------------------------------------------------------
 create table if not exists public.outfits (
   id uuid primary key default gen_random_uuid(),
+  reference text not null unique default public.gen_outfit_ref(),
   nom text not null check (char_length(btrim(nom)) > 0),
   categorie text not null default 'Tenues',
   description text not null default '',
@@ -46,7 +74,23 @@ create table if not exists public.outfits (
   created_at timestamptz not null default now()
 );
 
--- Compatibilité si la table existait déjà avant l'ajout de video_url
+alter table public.outfits
+  add column if not exists reference text;
+update public.outfits
+  set reference = public.gen_outfit_ref()
+  where reference is null or btrim(reference) = '';
+alter table public.outfits
+  alter column reference set default public.gen_outfit_ref();
+alter table public.outfits
+  alter column reference set not null;
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'outfits_reference_key'
+  ) then
+    alter table public.outfits add constraint outfits_reference_key unique (reference);
+  end if;
+end $$;
 alter table public.outfits
   add column if not exists video_url text not null default '';
 
@@ -68,29 +112,38 @@ create index if not exists idx_outfit_variants_outfit_ordre
   on public.outfit_variants (outfit_id, ordre);
 
 -- -----------------------------------------------------------------------------
--- 3. Réalisations clients (accord client obligatoire avant upload & publication)
+-- 4. Réalisations clients (carrousel max 5 photos + inspiration + note cliente)
 -- -----------------------------------------------------------------------------
 create table if not exists public.creations (
   id uuid primary key default gen_random_uuid(),
   titre text not null check (char_length(btrim(titre)) > 0),
-  tissu text not null check (char_length(btrim(tissu)) > 0),
+  tissu text not null default '',
   description text not null default '',
   photo_path text not null default '',
+  photos jsonb not null default '[]'::jsonb check (jsonb_typeof(photos) = 'array'),
+  video_url text not null default '' check (video_url = '' or video_url ~* '^https?://'),
   prenom_affiche text,
+  client_promo text not null default '',
+  client_note text not null default '',
   date_accord date,
   date_creation date not null default current_date,
   publie boolean not null default false,
-  created_at timestamptz not null default now(),
-  constraint creations_accord_obligatoire check (
-    not publie or (date_accord is not null and char_length(btrim(photo_path)) > 0)
-  )
+  created_at timestamptz not null default now()
 );
+
+-- Compatibilité si la table existait déjà avec l'ancienne contrainte
+alter table public.creations drop constraint if exists creations_accord_obligatoire;
+alter table public.creations alter column tissu set default '';
+alter table public.creations add column if not exists photos jsonb not null default '[]'::jsonb;
+alter table public.creations add column if not exists video_url text not null default '';
+alter table public.creations add column if not exists client_promo text not null default '';
+alter table public.creations add column if not exists client_note text not null default '';
 
 create index if not exists idx_creations_publie_date
   on public.creations (publie, date_creation desc);
 
 -- -----------------------------------------------------------------------------
--- 4. Vidéos de démonstration (hébergées sur YouTube / TikTok / Instagram)
+-- 5. Vidéos (tutos, coulisses — lien externe ou upload direct)
 -- -----------------------------------------------------------------------------
 create table if not exists public.videos (
   id uuid primary key default gen_random_uuid(),
@@ -107,7 +160,7 @@ create index if not exists idx_videos_publie_created
   on public.videos (publie, created_at desc);
 
 -- -----------------------------------------------------------------------------
--- 5. Formats réutilisables, tickets privés & mesures
+-- 6. Formats réutilisables, tickets privés & mesures
 -- -----------------------------------------------------------------------------
 create table if not exists public.measurement_formats (
   id uuid primary key default gen_random_uuid(),
@@ -122,7 +175,7 @@ create table if not exists public.measurement_formats (
 
 create table if not exists public.measure_tickets (
   id uuid primary key default gen_random_uuid(),
-  jeton text not null unique default encode(gen_random_bytes(16), 'hex'), -- 128 bits
+  jeton text not null unique default encode(gen_random_bytes(16), 'hex'),
   client text not null check (char_length(btrim(client)) > 0),
   contact text not null check (char_length(btrim(contact)) > 0),
   sexe text not null default 'Non précisé',
@@ -151,23 +204,38 @@ create table if not exists public.measurements (
 );
 
 -- -----------------------------------------------------------------------------
--- 6. Réglages publics & configuration d'Agossi
+-- 7. Réglages publics, parcours À propos & configuration d'Agossi
 -- -----------------------------------------------------------------------------
 create table if not exists public.settings (
   id boolean primary key default true check (id),
+  phone text not null default '',
   whatsapp text not null default '',
+  email text not null default '',
+  facebook text not null default '' check (facebook = '' or facebook ~* '^https?://'),
   instagram text not null default '' check (instagram = '' or instagram ~* '^https?://'),
   tiktok text not null default '' check (tiktok = '' or tiktok ~* '^https?://'),
   youtube text not null default '' check (youtube = '' or youtube ~* '^https?://'),
   a_propos text not null default '',
+  pro_journey text not null default '',
+  social_journey text not null default '',
   assistant_enabled boolean not null default true,
-  assistant_welcome text not null default 'Bonjour ! Je suis Agossi, l’assistante de Mechide chez FamousOutfits. Comment puis-je vous aider aujourd’hui ?'
+  assistant_welcome text not null default 'Bonjour ! Je suis Agossi, l’assistante de Mechide chez FamousOutfits. Dis-moi ce que tu cherches ou si tu veux prendre tes mesures !',
+  assistant_extra_info text not null default '',
+  assistant_restrictions text not null default ''
 );
+
+alter table public.settings add column if not exists phone text not null default '';
+alter table public.settings add column if not exists email text not null default '';
+alter table public.settings add column if not exists facebook text not null default '';
+alter table public.settings add column if not exists pro_journey text not null default '';
+alter table public.settings add column if not exists social_journey text not null default '';
+alter table public.settings add column if not exists assistant_extra_info text not null default '';
+alter table public.settings add column if not exists assistant_restrictions text not null default '';
 
 insert into public.settings (id) values (true) on conflict (id) do nothing;
 
 -- -----------------------------------------------------------------------------
--- 7. Limitation de débit pour l'Edge Function Agossi (IP hashée uniquement)
+-- 8. Limitation de débit pour l'Edge Function Agossi (IP hashée uniquement)
 -- -----------------------------------------------------------------------------
 create table if not exists public.assistant_rate_limits (
   client_hash text primary key,
@@ -208,7 +276,6 @@ begin
     end
   returning request_count into v_count;
 
-  -- Nettoyage ponctuel des entrées anciennes pour préserver le quota Supabase.
   delete from public.assistant_rate_limits
   where window_start < v_now - interval '1 day';
 
@@ -217,9 +284,10 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 8. Row Level Security (RLS) sur TOUTES les tables
+-- 9. Row Level Security (RLS) sur TOUTES les tables
 -- -----------------------------------------------------------------------------
 alter table public.admins enable row level security;
+alter table public.categories enable row level security;
 alter table public.outfits enable row level security;
 alter table public.outfit_variants enable row level security;
 alter table public.creations enable row level security;
@@ -230,8 +298,9 @@ alter table public.measurements enable row level security;
 alter table public.settings enable row level security;
 alter table public.assistant_rate_limits enable row level security;
 
--- Drop idempotent des politiques
 drop policy if exists "admins_own_read" on public.admins;
+drop policy if exists "categories_public_read" on public.categories;
+drop policy if exists "categories_admin_all" on public.categories;
 drop policy if exists "outfits_public_read" on public.outfits;
 drop policy if exists "outfits_admin_all" on public.outfits;
 drop policy if exists "outfit_variants_public_read" on public.outfit_variants;
@@ -246,7 +315,10 @@ drop policy if exists "measurement_formats_admin_all" on public.measurement_form
 drop policy if exists "tickets_admin_all" on public.measure_tickets;
 drop policy if exists "measurements_admin_all" on public.measurements;
 
--- Lecture publique (contenu publié uniquement)
+create policy "categories_public_read" on public.categories
+  for select to anon, authenticated
+  using (true);
+
 create policy "outfits_public_read" on public.outfits
   for select to anon, authenticated
   using (publie = true);
@@ -262,7 +334,7 @@ create policy "outfit_variants_public_read" on public.outfit_variants
 
 create policy "creations_public_read" on public.creations
   for select to anon, authenticated
-  using (publie = true and date_accord is not null and char_length(btrim(photo_path)) > 0);
+  using (publie = true);
 
 create policy "videos_public_read" on public.videos
   for select to anon, authenticated
@@ -272,12 +344,14 @@ create policy "settings_public_read" on public.settings
   for select to anon, authenticated
   using (true);
 
--- Lecture propre de l'admin
 create policy "admins_own_read" on public.admins
   for select to authenticated
   using (auth.uid() = user_id);
 
--- Accès complet réservé à l'unique administratrice
+create policy "categories_admin_all" on public.categories
+  for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
 create policy "outfits_admin_all" on public.outfits
   for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
@@ -310,16 +384,15 @@ create policy "measurements_admin_all" on public.measurements
   for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
--- Privilèges explicites (aucun accès anon aux tables privées)
 revoke all on public.admins, public.measurement_formats, public.measure_tickets, public.measurements, public.assistant_rate_limits from anon;
 revoke all on public.assistant_rate_limits from authenticated;
 grant select on public.admins to authenticated;
-grant select on public.outfits, public.outfit_variants, public.creations, public.videos, public.settings to anon, authenticated;
-grant insert, update, delete on public.outfits, public.outfit_variants, public.creations, public.videos, public.settings to authenticated;
+grant select on public.categories, public.outfits, public.outfit_variants, public.creations, public.videos, public.settings to anon, authenticated;
+grant insert, update, delete on public.categories, public.outfits, public.outfit_variants, public.creations, public.videos, public.settings to authenticated;
 grant select, insert, update, delete on public.measurement_formats, public.measure_tickets, public.measurements to authenticated;
 
 -- -----------------------------------------------------------------------------
--- 9. RPC sécurisées (formulaire client privé par jeton 128 bits)
+-- 10. RPC sécurisées (formulaire client privé par jeton 128 bits)
 -- -----------------------------------------------------------------------------
 create or replace function public.get_ticket(p_token text)
 returns jsonb
@@ -345,7 +418,6 @@ begin
     return null;
   end if;
 
-  -- Projection minimale : ne jamais exposer le contact ni l'id interne.
   return jsonb_build_object(
     'client', t.client,
     'sexe', t.sexe,
@@ -449,9 +521,8 @@ revoke all on function public.check_assistant_rate_limit(text, integer, integer)
 grant execute on function public.check_assistant_rate_limit(text, integer, integer) to service_role;
 
 -- -----------------------------------------------------------------------------
--- 10. Stockage (Storage) — 2 buckets distincts
+-- 11. Stockage (Storage) — 2 buckets distincts (images + courtes vidéos)
 -- -----------------------------------------------------------------------------
--- Bucket public pour la collection (images + courtes vidéos optionnelles) et couvertures vidéo.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'outfits',
@@ -465,13 +536,18 @@ on conflict (id) do update set
   file_size_limit = 20971520,
   allowed_mime_types = array['image/webp', 'image/jpeg', 'image/png', 'video/mp4', 'video/webm', 'video/quicktime'];
 
--- Bucket PRIVÉ pour les photos clients (accord obligatoire avant upload).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('realisation-photos', 'realisation-photos', false, 5242880, array['image/webp', 'image/jpeg', 'image/png'])
+values (
+  'realisation-photos',
+  'realisation-photos',
+  true,
+  20971520,
+  array['image/webp', 'image/jpeg', 'image/png', 'video/mp4', 'video/webm', 'video/quicktime']
+)
 on conflict (id) do update set
-  public = false,
-  file_size_limit = 5242880,
-  allowed_mime_types = array['image/webp', 'image/jpeg', 'image/png'];
+  public = true,
+  file_size_limit = 20971520,
+  allowed_mime_types = array['image/webp', 'image/jpeg', 'image/png', 'video/mp4', 'video/webm', 'video/quicktime'];
 
 drop policy if exists "outfits_storage_public_read" on storage.objects;
 drop policy if exists "outfits_storage_admin_insert" on storage.objects;
@@ -499,59 +575,31 @@ create policy "outfits_storage_admin_delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'outfits' and public.is_admin());
 
--- Lecture d'une photo client : uniquement admin OU réalisation publiée avec accord.
 create policy "realisations_storage_read" on storage.objects
   for select to anon, authenticated
-  using (
-    bucket_id = 'realisation-photos' and (
-      public.is_admin() or exists (
-        select 1 from public.creations c
-        where c.publie = true
-          and c.date_accord is not null
-          and c.photo_path = name
-      )
-    )
-  );
+  using (bucket_id = 'realisation-photos');
 
--- Insertion d'une photo client : IMPOSSIBLE sans date_accord enregistrée en base.
--- Chemin attendu : {creation_id}/{uuid}.webp
 create policy "realisations_storage_admin_insert" on storage.objects
   for insert to authenticated
-  with check (
-    bucket_id = 'realisation-photos'
-    and public.is_admin()
-    and exists (
-      select 1 from public.creations c
-      where c.id::text = (storage.foldername(name))[1]
-        and c.date_accord is not null
-    )
-  );
+  with check (bucket_id = 'realisation-photos' and public.is_admin());
 
 create policy "realisations_storage_admin_update" on storage.objects
   for update to authenticated
   using (bucket_id = 'realisation-photos' and public.is_admin())
-  with check (
-    bucket_id = 'realisation-photos'
-    and public.is_admin()
-    and exists (
-      select 1 from public.creations c
-      where c.id::text = (storage.foldername(name))[1]
-        and c.date_accord is not null
-    )
-  );
+  with check (bucket_id = 'realisation-photos' and public.is_admin());
 
 create policy "realisations_storage_admin_delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'realisation-photos' and public.is_admin());
 
 -- -----------------------------------------------------------------------------
--- 11. Formats de mesures par défaut (configuration métier, pas des données démo)
+-- 12. Formats de mesures par défaut (configuration métier)
 -- -----------------------------------------------------------------------------
 insert into public.measurement_formats (id, name, garment, fields, custom)
 values
   (
     '00000000-0000-0000-0000-000000000001',
-    'Haut / Top',
+    'Haut / Top / Chemise',
     'haut',
     '[
       {"id":"encolure","label":"Encolure","hint":"Tour du cou, à la base du cou.","zone":"haut"},
@@ -570,7 +618,7 @@ values
   ),
   (
     '00000000-0000-0000-0000-000000000002',
-    'Robe',
+    'Robe / Bomba',
     'robe',
     '[
       {"id":"encolure","label":"Encolure","hint":"Tour du cou, à la base du cou.","zone":"haut"},
@@ -608,7 +656,7 @@ values
   ),
   (
     '00000000-0000-0000-0000-000000000004',
-    'Pantalon',
+    'Pantalon / Agavo',
     'pantalon',
     '[
       {"id":"taille","label":"Tour de taille","hint":"Au creux de la taille.","zone":"haut"},

@@ -310,7 +310,7 @@ function MeasureContent({ token }: { token: string }) {
 
         <p className="text-xs text-muted text-center flex items-center justify-center gap-1.5">
           <Ruler size={14} />
-          Brouillon sauvegardé sur cet appareil. Mesurez sans serrer le mètre.
+          Tu peux passer chez un tailleur près de chez toi pour t’aider. Brouillon sauvegardé sur cet appareil.
         </p>
       </div>
     </div>

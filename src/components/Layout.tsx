@@ -1,14 +1,18 @@
-import { ArrowUpRight, Heart, House, Menu, MessageCircle, Music2, Play, Shirt, Sparkles, X } from 'lucide-react'
+import { ArrowUpRight, Heart, House, Menu, Music2, Play, Scissors, Shirt, ShoppingBag, Sparkles, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { safeExternalUrl, theme, waLink } from '../theme'
+import { safeExternalUrl } from '../theme'
 import AgossiAvatar from './AgossiAvatar'
-import { InstagramIcon, YoutubeIcon } from './BrandIcons'
+import { FacebookIcon, InstagramIcon, YoutubeIcon } from './BrandIcons'
+import { useCart } from './CartContext'
+import ModalPortal from './ModalPortal'
 import { useSettings } from './SettingsContext'
 import { useTheme } from './ThemeProvider'
 import { ThemePickerGrid, ThemeToggleCompact } from './ThemeToggle'
 
 const AgossiChatDrawer = lazy(() => import('./AgossiChat'))
+const CartDrawer = lazy(() => import('./CartDrawer'))
+const CURRENT_YEAR = new Date().getFullYear()
 
 const NAV = [
   { to: '/', label: 'Accueil', icon: House },
@@ -17,10 +21,41 @@ const NAV = [
   { to: '/videos', label: 'Vidéos', icon: Play },
 ]
 
+function CotonouClock() {
+  const [time, setTime] = useState('')
+
+  useEffect(() => {
+    const update = () => {
+      try {
+        const formatted = new Intl.DateTimeFormat('fr-FR', {
+          timeZone: 'Africa/Porto-Novo',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }).format(new Date())
+        setTime(formatted)
+      } catch {
+        setTime('')
+      }
+    }
+    update()
+    const id = window.setInterval(update, 1000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  if (!time) return null
+  return (
+    <span className="font-mono text-[11px] tracking-[0.16em] uppercase" style={{ color: 'var(--fo-footer-muted)' }}>
+      COTONOU · {time}
+    </span>
+  )
+}
+
 export default function Layout({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const { settings } = useSettings()
+  const { count, isOpen: cartOpen, openCart } = useCart()
   const { mode } = useTheme()
   const loc = useLocation()
 
@@ -42,10 +77,10 @@ export default function Layout({ children }: { children: ReactNode }) {
   const instagram = safeExternalUrl(settings.instagram)
   const tiktok = safeExternalUrl(settings.tiktok)
   const youtube = safeExternalUrl(settings.youtube)
-  const hasWhatsapp = settings.whatsapp.replace(/[^0-9]/g, '').length > 0
+  const facebook = safeExternalUrl(settings.facebook)
 
   return (
-    <div className="relative z-10 min-h-screen flex flex-col pb-24">
+    <div className="relative z-10 min-h-screen flex flex-col pb-[76px] md:pb-0">
       <header className="sticky top-0 z-40 surface-header backdrop-blur-xl">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           <Link to="/" className="flex items-center gap-2.5 min-w-0" aria-label="FamousOutfits — accueil">
@@ -57,21 +92,44 @@ export default function Layout({ children }: { children: ReactNode }) {
             </span>
           </Link>
 
+          <nav className="hidden md:flex items-center gap-5 text-xs font-bold uppercase tracking-[0.14em]" aria-label="Navigation haute">
+            {NAV.map((n) => (
+              <NavLink
+                key={n.to}
+                to={n.to}
+                end={n.to === '/'}
+                className={({ isActive }) =>
+                  `transition-colors py-2 ${isActive ? 'text-terracotta' : 'text-muted hover:text-ink'}`
+                }
+              >
+                {n.label}
+              </NavLink>
+            ))}
+            <NavLink
+              to="/a-propos"
+              className={({ isActive }) =>
+                `transition-colors py-2 ${isActive ? 'text-terracotta' : 'text-muted hover:text-ink'}`
+              }
+            >
+              À propos
+            </NavLink>
+          </nav>
+
           <div className="flex items-center gap-1.5 shrink-0">
             <ThemeToggleCompact />
-            {hasWhatsapp && (
-              <div className="hidden md:block">
-                <a
-                  href={waLink(settings.whatsapp, 'Bonjour FamousOutfits !')}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-outline !py-2 !px-4 text-xs"
-                >
-                  <MessageCircle size={15} />
-                  Atelier
-                </a>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={openCart}
+              aria-label={`Ouvrir le panier (${count} article${count > 1 ? 's' : ''})`}
+              className="relative w-11 h-11 rounded-full border border-line bg-surface text-ink grid place-items-center hover:border-terracotta hover:text-terracotta transition cursor-pointer"
+            >
+              <ShoppingBag size={18} />
+              {count > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-terracotta text-white chat-bubble-user text-[10px] font-extrabold grid place-items-center">
+                  {count}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setMenu(true)}
@@ -84,57 +142,71 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6">{children}</main>
+      <main className="flex-1 w-full">{children}</main>
 
-      <footer className="bg-cream border-t border-line mt-12">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 text-sm text-muted space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div>
-              <p className="font-display text-2xl font-bold text-ink">{theme.brand.designer}</p>
-              <p className="mt-1">{theme.brand.role} · {theme.brand.tagline}</p>
-            </div>
-            {mode === 'mechide' && (
-              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-terracotta">
-                <Heart size={13} className="fill-terracotta" />
-                Édition Mechide — Rose d’amour
+      {/* Footer style éditorial FWS */}
+      <footer className="surface-footer mt-16 pt-12 pb-8 overflow-hidden">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-full bg-white/10 text-rose grid place-items-center">
+                  <Scissors size={17} />
+                </span>
+                <span className="font-display text-2xl font-bold tracking-tight">famousoutfits</span>
+              </div>
+              <p className="text-[11px] uppercase tracking-[0.2em]" style={{ color: 'var(--fo-footer-muted)' }}>
+                Atelier de couture — Cotonou & à distance
               </p>
-            )}
+            </div>
+
+            <nav className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px] font-bold uppercase tracking-[0.18em]" aria-label="Liens de pied de page">
+              <Link to="/collection" className="hover:text-rose transition">Collection</Link>
+              <Link to="/realisations" className="hover:text-rose transition">Réalisations</Link>
+              <Link to="/videos" className="hover:text-rose transition">Vidéos</Link>
+              <Link to="/a-propos" className="hover:text-rose transition">À propos</Link>
+              <Link to="/a-propos#contact" className="hover:text-rose transition">Contact</Link>
+            </nav>
+
+            <CotonouClock />
           </div>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 pt-2">
-            {instagram && (
-              <a className="inline-flex items-center gap-1.5 min-h-11 underline underline-offset-4 hover:text-terracotta" href={instagram} target="_blank" rel="noopener noreferrer">
-                <InstagramIcon size={15} />Instagram
-              </a>
-            )}
-            {tiktok && (
-              <a className="inline-flex items-center gap-1.5 min-h-11 underline underline-offset-4 hover:text-terracotta" href={tiktok} target="_blank" rel="noopener noreferrer">
-                <Music2 size={15} />TikTok
-              </a>
-            )}
-            {youtube && (
-              <a className="inline-flex items-center gap-1.5 min-h-11 underline underline-offset-4 hover:text-terracotta" href={youtube} target="_blank" rel="noopener noreferrer">
-                <YoutubeIcon size={15} />YouTube
-              </a>
-            )}
-            <Link className="inline-flex items-center gap-1.5 min-h-11 underline underline-offset-4 hover:text-terracotta" to="/a-propos">
-              À propos<ArrowUpRight size={14} />
-            </Link>
+
+          <div className="border-t border-white/12 pt-8">
+            <p
+              className="font-display font-bold leading-[0.86] tracking-[-0.03em] text-[clamp(3.1rem,13vw,9.8rem)] select-none"
+              style={{ color: 'var(--fo-footer-text)' }}
+            >
+              Famous Outfits
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-[11px] uppercase tracking-[0.16em]" style={{ color: 'var(--fo-footer-muted)' }}>
+            <p>© {CURRENT_YEAR} FamousOutfits — Tous droits réservés</p>
+            <div className="flex flex-wrap items-center gap-4">
+              {mode === 'mechide' && (
+                <span className="inline-flex items-center gap-1 text-rose">
+                  <Heart size={12} className="fill-rose" /> Édition Mechide
+                </span>
+              )}
+              <span>Créé avec passion par Mechide</span>
+              <Link to="/admin" className="underline underline-offset-4 hover:text-white transition">Admin</Link>
+            </div>
           </div>
         </div>
       </footer>
 
-      {/* Bouton flottant discret pour discuter avec Agossi */}
+      {/* Bouton flottant Agossi */}
       {settings.assistantEnabled && !chatOpen && (
         <button
           type="button"
           onClick={() => setChatOpen(true)}
           aria-label="Ouvrir le chat avec Agossi, l’assistante de Mechide"
-          className="fixed right-4 bottom-24 z-40 group flex items-center gap-2.5 bg-surface border border-line rounded-full pl-1.5 pr-4 py-1.5 shadow-xl hover:border-terracotta hover:-translate-y-0.5 transition cursor-pointer"
+          className="fixed right-4 bottom-24 md:bottom-6 z-40 group flex items-center gap-2.5 bg-surface border border-line rounded-full pl-1.5 pr-4 py-1.5 shadow-xl hover:border-terracotta hover:-translate-y-0.5 transition cursor-pointer"
         >
           <AgossiAvatar size={40} />
           <span className="text-left leading-tight">
             <span className="block text-xs font-extrabold text-ink">Agossi</span>
-            <span className="block text-[10px] font-semibold text-terracotta">Poser une question</span>
+            <span className="block text-[10px] font-semibold text-terracotta">Une question ?</span>
           </span>
         </button>
       )}
@@ -145,8 +217,15 @@ export default function Layout({ children }: { children: ReactNode }) {
         </Suspense>
       )}
 
-      <nav className="fixed bottom-0 inset-x-0 z-40 surface-nav backdrop-blur-xl pb-[env(safe-area-inset-bottom)]" aria-label="Navigation principale">
-        <div className="max-w-3xl mx-auto grid grid-cols-4">
+      {cartOpen && (
+        <Suspense fallback={null}>
+          <CartDrawer />
+        </Suspense>
+      )}
+
+      {/* Navigation mobile fixe en bas */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 surface-nav backdrop-blur-xl pb-[env(safe-area-inset-bottom)]" aria-label="Navigation principale mobile">
+        <div className="grid grid-cols-4">
           {NAV.map((n) => {
             const Icon = n.icon
             return (
@@ -168,18 +247,20 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
       </nav>
 
+      {/* Menu latéral */}
       {menu && (
-        <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs"
-          onClick={() => setMenu(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menu de navigation"
-        >
+        <ModalPortal>
           <div
-            className="absolute right-0 top-0 h-full w-[min(90vw,350px)] bg-ivory p-6 shadow-2xl overflow-y-auto space-y-6 animate-fade-up"
-            onClick={(event) => event.stopPropagation()}
+            className="fixed inset-0 z-[110] h-dvh w-screen bg-black/45 backdrop-blur-xs"
+            onClick={() => setMenu(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu de navigation"
           >
+            <div
+              className="absolute right-0 top-0 h-dvh w-[min(90vw,350px)] bg-ivory p-6 shadow-2xl overflow-y-auto space-y-6 animate-fade-up"
+              onClick={(event) => event.stopPropagation()}
+            >
             <div className="flex justify-between items-center">
               <span className="font-display font-bold text-2xl">Menu</span>
               <button
@@ -196,18 +277,23 @@ export default function Layout({ children }: { children: ReactNode }) {
 
             <div className="space-y-1 border-t border-line pt-4">
               <Link to="/a-propos" className="flex items-center justify-between min-h-12 font-semibold border-b border-line" onClick={() => setMenu(false)}>
-                À propos<ArrowUpRight size={17} />
+                À propos & contacts<ArrowUpRight size={17} />
               </Link>
+              <button
+                type="button"
+                onClick={() => { setMenu(false); openCart() }}
+                className="w-full flex items-center justify-between min-h-12 font-semibold border-b border-line text-left cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2.5"><ShoppingBag size={17} />Mon panier ({count})</span>
+                <ArrowUpRight size={17} />
+              </button>
               {settings.assistantEnabled && (
                 <button
                   type="button"
                   onClick={() => { setMenu(false); setChatOpen(true) }}
                   className="w-full flex items-center justify-between min-h-12 font-semibold border-b border-line text-left cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-2.5">
-                    <AgossiAvatar size={26} />
-                    Discuter avec Agossi
-                  </span>
+                  <span className="inline-flex items-center gap-2.5"><AgossiAvatar size={26} />Discuter avec Agossi</span>
                   <ArrowUpRight size={17} />
                 </button>
               )}
@@ -216,28 +302,18 @@ export default function Layout({ children }: { children: ReactNode }) {
               </Link>
             </div>
 
-            {(instagram || tiktok || youtube) && (
+            {(facebook || instagram || tiktok || youtube) && (
               <div className="space-y-1 text-muted">
                 <p className="font-bold text-ink text-sm pb-1">Suivre l’atelier</p>
-                {instagram && (
-                  <a className="flex items-center gap-3 min-h-11 underline underline-offset-4 hover:text-terracotta" href={instagram} target="_blank" rel="noopener noreferrer">
-                    <InstagramIcon size={17} />Instagram
-                  </a>
-                )}
-                {tiktok && (
-                  <a className="flex items-center gap-3 min-h-11 underline underline-offset-4 hover:text-terracotta" href={tiktok} target="_blank" rel="noopener noreferrer">
-                    <Music2 size={17} />TikTok
-                  </a>
-                )}
-                {youtube && (
-                  <a className="flex items-center gap-3 min-h-11 underline underline-offset-4 hover:text-terracotta" href={youtube} target="_blank" rel="noopener noreferrer">
-                    <YoutubeIcon size={17} />YouTube
-                  </a>
-                )}
+                {facebook && <a className="flex items-center gap-3 min-h-11 underline underline-offset-4 hover:text-terracotta" href={facebook} target="_blank" rel="noopener noreferrer"><FacebookIcon size={17} />Facebook</a>}
+                {instagram && <a className="flex items-center gap-3 min-h-11 underline underline-offset-4 hover:text-terracotta" href={instagram} target="_blank" rel="noopener noreferrer"><InstagramIcon size={17} />Instagram</a>}
+                {tiktok && <a className="flex items-center gap-3 min-h-11 underline underline-offset-4 hover:text-terracotta" href={tiktok} target="_blank" rel="noopener noreferrer"><Music2 size={17} />TikTok</a>}
+                {youtube && <a className="flex items-center gap-3 min-h-11 underline underline-offset-4 hover:text-terracotta" href={youtube} target="_blank" rel="noopener noreferrer"><YoutubeIcon size={17} />YouTube</a>}
               </div>
             )}
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   )

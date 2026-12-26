@@ -1,8 +1,19 @@
-import { CalendarCheck, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ImagePlus, Link2, Pencil, Play, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { formatLocalDate } from '../lib/format'
-import { removeStorageFile, signCreationPhotos, uploadCreationPhoto } from '../lib/images'
-import { deleteCreationAdmin, fetchAllCreationsAdmin, saveCreationAdmin, type Creation } from '../lib/store'
+import { uploadCreationImage, uploadPublicVideo } from '../lib/images'
+import {
+  deleteCreationAdmin,
+  fetchAllCreationsAdmin,
+  saveCreationAdmin,
+  type Creation,
+  type CreationPhoto,
+} from '../lib/store'
+import { isDirectVideoUrl } from '../lib/video'
+import { safeExternalUrl } from '../theme'
+import ConfirmModal from './ConfirmModal'
+
+const MAX_PHOTOS = 5
 
 function CreationForm({
   creation,
@@ -13,81 +24,88 @@ function CreationForm({
   onDone: () => void
   onCancel: () => void
 }) {
-  const [recordId, setRecordId] = useState<string | undefined>(creation?.id)
   const [title, setTitle] = useState(creation?.title ?? '')
   const [fabric, setFabric] = useState(creation?.fabric ?? '')
   const [description, setDescription] = useState(creation?.description ?? '')
-  const [photoPath, setPhotoPath] = useState(creation?.photoPath ?? '')
-  const [photoPreview, setPhotoPreview] = useState(creation?.photoUrl ?? '')
+  const [photos, setPhotos] = useState<CreationPhoto[]>(creation?.photos ?? [])
+  const [videoUrl, setVideoUrl] = useState(creation?.videoUrl ?? '')
   const [clientName, setClientName] = useState(creation?.clientName ?? '')
-  const [agreementDate, setAgreementDate] = useState(creation?.agreementDate ?? '')
-  const [date, setDate] = useState(creation?.date ?? new Date().toISOString().slice(0, 10))
-  const [published, setPublished] = useState(creation?.published ?? false)
+  const [clientPromo, setClientPromo] = useState(creation?.clientPromo ?? '')
+  const [clientNote, setClientNote] = useState(creation?.clientNote ?? '')
+  const [date, setDate] = useState(() => creation?.date ?? new Date().toISOString().slice(0, 10))
+  const [published, setPublished] = useState(creation?.published ?? true)
+  const [photoLink, setPhotoLink] = useState('')
+  const [removedUrls, setRemovedUrls] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const uploadPhoto = async (file?: File) => {
-    if (!file) return
-    if (!agreementDate) {
-      setError('Saisissez d’abord la date d’accord du client : la photo ne peut pas être téléversée avant.')
-      return
-    }
-    if (!title.trim() || !fabric.trim()) {
-      setError('Renseignez d’abord le titre et le tissu avant de téléverser la photo.')
-      return
-    }
-    setBusy(true)
-    setError('')
-    try {
-      // S'assurer que la réalisation + date_accord existent en base AVANT l'upload (vérifié par RLS Storage).
-      let id = recordId
-      const saved = await saveCreationAdmin({
-        id,
-        title: title.trim(),
-        fabric: fabric.trim(),
-        description: description.trim(),
-        photoPath,
-        clientName: clientName.trim() || null,
-        agreementDate,
-        date,
-        published: false,
-      })
-      id = saved.id
-      setRecordId(id)
+  const remaining = MAX_PHOTOS - photos.length
 
-      const newPath = await uploadCreationPhoto(id, file)
-      if (photoPath && photoPath !== newPath) {
-        await removeStorageFile('realisation-photos', photoPath)
+  const uploadPhotos = async (files: FileList | null) => {
+    if (!files?.length) return
+    if (remaining <= 0) { setError(`Maximum ${MAX_PHOTOS} photos par post.`); return }
+    const slice = Array.from(files).slice(0, remaining)
+    setBusy(true); setError('')
+    try {
+      const additions: CreationPhoto[] = []
+      for (const file of slice) {
+        const url = await uploadCreationImage(file)
+        additions.push({ url, label: '', kind: 'realisation' })
       }
-      setPhotoPath(newPath)
-      const signed = await signCreationPhotos([newPath])
-      setPhotoPreview(signed[newPath] ?? '')
+      setPhotos((curr) => [...curr, ...additions])
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Image non téléversée.')
-    } finally {
-      setBusy(false)
-    }
+      setError(cause instanceof Error ? cause.message : 'Upload impossible.')
+    } finally { setBusy(false) }
+  }
+
+  const addPhotoByLink = () => {
+    setError('')
+    if (remaining <= 0) { setError(`Maximum ${MAX_PHOTOS} photos par post.`); return }
+    const safe = safeExternalUrl(photoLink)
+    if (!safe) { setError('Collez un lien image valide (https://...).'); return }
+    setPhotos((curr) => [...curr, { url: safe, label: '', kind: 'realisation' }])
+    setPhotoLink('')
+  }
+
+  const uploadVideo = async (file?: File) => {
+    if (!file) return
+    setBusy(true); setError('')
+    try {
+      const url = await uploadPublicVideo(file, 'realisation-photos')
+      if (videoUrl) setRemovedUrls((curr) => [...curr, videoUrl])
+      setVideoUrl(url)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Vidéo non téléversée.')
+    } finally { setBusy(false) }
   }
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
-    if (!title.trim() || !fabric.trim()) { setError('Le titre et le tissu sont nécessaires.'); return }
-    if (published && !agreementDate) { setError('La date d’accord client est obligatoire avant de publier.'); return }
-    if (published && !photoPath) { setError('Ajoutez une photo avant de publier.'); return }
-    setBusy(true)
-    setError('')
+    if (!title.trim()) { setError('Donnez un titre à cette réalisation.'); return }
+    if (photos.length === 0) { setError('Ajoutez au moins une photo du modèle (upload ou lien).'); return }
+    const cleanVideo = videoUrl.trim()
+    if (cleanVideo && !safeExternalUrl(cleanVideo)) {
+      setError('Le lien vidéo doit commencer par https:// ou http://.')
+      return
+    }
+    setBusy(true); setError('')
     try {
-      await saveCreationAdmin({
-        id: recordId,
-        title: title.trim(),
-        fabric: fabric.trim(),
-        description: description.trim(),
-        photoPath,
-        clientName: clientName.trim() || null,
-        agreementDate: agreementDate || null,
-        date,
-        published,
-      })
+      await saveCreationAdmin(
+        {
+          id: creation?.id,
+          title: title.trim(),
+          fabric: fabric.trim(),
+          description: description.trim(),
+          photos: photos.slice(0, MAX_PHOTOS).map((p) => ({ ...p, kind: 'realisation' })),
+          videoUrl: cleanVideo,
+          clientName: clientName.trim() || null,
+          clientPromo: clientPromo.trim(),
+          clientNote: clientNote.trim(),
+          date,
+          published,
+        },
+        removedUrls,
+      )
       onDone()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Enregistrement impossible.')
@@ -95,58 +113,139 @@ function CreationForm({
   }
 
   return (
-    <form onSubmit={(e) => void save(e)} className="card p-5 space-y-4 animate-fade-up">
-      <div className="flex items-center justify-between gap-3">
+    <form onSubmit={(e) => void save(e)} className="card p-5 sm:p-6 space-y-5 animate-fade-up">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="font-display text-3xl font-bold">{creation ? 'Modifier la réalisation' : 'Nouvelle réalisation client'}</h3>
-          <p className="text-sm text-muted mt-1">La date d’accord client est vérifiée en base avant tout envoi de photo.</p>
+          <h3 className="font-display text-3xl font-bold">{creation ? 'Modifier la réalisation' : 'Nouvelle réalisation cliente'}</h3>
+          <p className="text-xs text-muted mt-1">Ajoutez jusqu’à 5 photos au post (le modèle sur la cliente, les détails, etc.).</p>
         </div>
-        <button type="button" className="btn btn-outline text-sm" onClick={onCancel}><X size={15} />Annuler</button>
+        <button type="button" className="btn btn-outline text-sm shrink-0" onClick={onCancel}><X size={15} />Annuler</button>
+      </div>
+
+      {/* Bloc photos mis en avant tout en haut */}
+      <div className="bg-cream rounded-2xl p-4 space-y-3 border border-terracotta/20">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="font-semibold flex items-center gap-2">
+              <ImagePlus size={18} className="text-terracotta" />
+              Photos du modèle ({photos.length}/{MAX_PHOTOS})
+            </h4>
+            <p className="text-xs text-muted mt-0.5">Téléversez ou collez jusqu’à {MAX_PHOTOS} photos glissables comme sur Instagram.</p>
+          </div>
+          <label className={`btn btn-primary !px-3.5 text-xs shrink-0 ${remaining <= 0 || busy ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
+            <Upload size={14} />{busy ? 'Envoi…' : `Ajouter des photos (${remaining} max)`}
+            <input type="file" accept="image/*" multiple className="sr-only" disabled={remaining <= 0 || busy} onChange={(e) => { void uploadPhotos(e.target.files); e.target.value = '' }} />
+          </label>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            className="input !min-h-11 text-sm"
+            type="url"
+            value={photoLink}
+            onChange={(e) => setPhotoLink(e.target.value)}
+            placeholder="Ou coller le lien d’une photo (https://...)"
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addPhotoByLink() } }}
+          />
+          <button type="button" className="btn btn-outline !min-h-11 text-xs shrink-0" disabled={remaining <= 0} onClick={addPhotoByLink}>
+            <Link2 size={14} />Ajouter le lien
+          </button>
+        </div>
+
+        {photos.length > 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+            {photos.map((photo, index) => (
+              <div key={index} className="relative rounded-2xl overflow-hidden bg-surface border border-line group">
+                <img src={photo.url} alt={`Photo ${index + 1}`} className="w-full aspect-square object-cover" />
+                <span className="absolute top-1.5 left-1.5 chip bg-black/65 text-white !text-[10px] !px-2 !py-0.5">
+                  {index + 1}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Retirer la photo ${index + 1}`}
+                  onClick={() => { setRemovedUrls((u) => [...u, photo.url]); setPhotos((curr) => curr.filter((_, i) => i !== index)) }}
+                  className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-black/70 text-white grid place-items-center cursor-pointer hover:bg-red-600 transition"
+                >
+                  <Trash2 size={14} />
+                </button>
+                <input
+                  className="w-full px-2 py-1.5 text-[11px] bg-surface border-t border-line focus:outline-none"
+                  value={photo.label}
+                  onChange={(e) => setPhotos((curr) => curr.map((p, i) => i === index ? { ...p, label: e.target.value } : p))}
+                  placeholder="Légende (opt.)"
+                />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-5 rounded-2xl border border-dashed border-line bg-surface/60 text-center text-xs text-muted flex flex-col items-center gap-1.5">
+            <ImagePlus size={22} className="text-terracotta" />
+            <span>Ajoutez ici les photos du modèle porté par la cliente (1 à {MAX_PHOTOS} photos).</span>
+          </div>
+        )}
       </div>
 
       <div className="grid sm:grid-cols-2 gap-3">
-        <label className="text-sm font-semibold">Titre du modèle<input className="input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} required /></label>
-        <label className="text-sm font-semibold">Tissu<input className="input mt-1" value={fabric} onChange={(e) => setFabric(e.target.value)} required /></label>
+        <label className="text-sm font-semibold">
+          Titre du modèle
+          <input className="input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. Ensemble jupe & boléro wax" required />
+        </label>
+        <label className="text-sm font-semibold">
+          Tissu (optionnel)
+          <input className="input mt-1" value={fabric} onChange={(e) => setFabric(e.target.value)} placeholder="Ex. Wax Vlisco, Bazin brodé, Satin…" />
+        </label>
       </div>
 
-      <label className="block text-sm font-semibold">Description<textarea className="input mt-1 min-h-24" value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+      <label className="block text-sm font-semibold">
+        Détails sur la tenue
+        <textarea className="input mt-1 min-h-20" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Coupe, finitions, occasion de la cliente…" />
+      </label>
 
-      <div className="grid sm:grid-cols-3 gap-3">
-        <label className="text-sm font-semibold">Prénom affiché (si accord)<input className="input mt-1" value={clientName} onChange={(e) => setClientName(e.target.value)} /></label>
-        <label className="text-sm font-semibold">Date de création<input className="input mt-1" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label className="text-sm font-semibold">Date d’accord client<input className="input mt-1" type="date" value={agreementDate} onChange={(e) => setAgreementDate(e.target.value)} /></label>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <label className="text-sm font-semibold">
+          Nom ou prénom de la cliente (optionnel)
+          <input className="input mt-1" value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Ex. Mariam (laisser vide si discret)" />
+        </label>
+        <label className="text-sm font-semibold">
+          Date de création
+          <input className="input mt-1" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
       </div>
 
-      <div className="bg-cream rounded-2xl p-4 space-y-3">
-        <h4 className="font-semibold flex items-center gap-2"><ImagePlus size={17} className="text-terracotta" />Photo (bucket privé)</h4>
-        {!agreementDate && (
-          <p className="text-xs text-terracotta flex items-center gap-2">
-            <CalendarCheck size={15} />
-            Renseignez la date d’accord client pour débloquer le téléversement.
-          </p>
-        )}
-        <div className="flex items-center gap-3">
-          {photoPreview ? (
-            <img src={photoPreview} alt="Aperçu" className="w-20 h-20 rounded-xl object-cover" />
-          ) : (
-            <span className="w-20 h-20 rounded-xl bg-surface grid place-items-center text-muted"><ImagePlus size={24} /></span>
-          )}
-          <label className={`btn btn-outline text-sm ${!agreementDate || busy ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
-            {busy ? 'Traitement…' : 'Téléverser la photo'}
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              disabled={!agreementDate || busy}
-              onChange={(e) => { void uploadPhoto(e.target.files?.[0]); e.target.value = '' }}
-            />
+      <div className="grid sm:grid-cols-2 gap-3">
+        <label className="text-sm font-semibold">
+          Promouvoir l’activité de la cliente (optionnel)
+          <textarea className="input mt-1 min-h-20 text-sm" value={clientPromo} onChange={(e) => setClientPromo(e.target.value)} placeholder="Ex. Elle vend de délicieux gâteaux à Cotonou — @soncompte" />
+        </label>
+        <label className="text-sm font-semibold">
+          Petit mot à la cliente (optionnel)
+          <textarea className="input mt-1 min-h-20 text-sm" value={clientNote} onChange={(e) => setClientNote(e.target.value)} placeholder="Ex. Merci pour ta confiance ! Tu étais radieuse…" />
+        </label>
+      </div>
+
+      {/* Vidéo optionnelle */}
+      <div className="border-t border-line pt-4 space-y-3">
+        <h4 className="font-semibold flex items-center gap-2"><Play size={16} className="text-terracotta" />Vidéo (optionnel)</h4>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input className="input text-sm" type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Lien YouTube, TikTok, Instagram…" />
+          <label className="btn btn-outline text-sm cursor-pointer shrink-0">
+            <Upload size={15} />Téléverser
+            <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" disabled={busy} onChange={(e) => { void uploadVideo(e.target.files?.[0]); e.target.value = '' }} />
           </label>
         </div>
+        {videoUrl && (
+          <div className="flex items-center justify-between gap-2 bg-cream p-3 rounded-2xl">
+            <span className="text-xs text-muted truncate">{isDirectVideoUrl(videoUrl) ? 'Vidéo uploadée' : videoUrl}</span>
+            <button type="button" className="text-xs font-semibold text-terracotta cursor-pointer shrink-0" onClick={() => { setRemovedUrls((u) => [...u, videoUrl]); setVideoUrl('') }}>
+              Retirer
+            </button>
+          </div>
+        )}
       </div>
 
       <label className="flex items-center gap-3 min-h-11 text-sm font-semibold cursor-pointer">
         <input type="checkbox" className="w-5 h-5 accent-terracotta" checked={published} onChange={(e) => setPublished(e.target.checked)} />
-        Publier dans les réalisations
+        Publier dans mes réalisations
       </label>
 
       {error && <p className="text-sm text-terracotta" role="alert">{error}</p>}
@@ -161,15 +260,15 @@ export default function CreationsAdmin() {
   const [creations, setCreations] = useState<Creation[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Creation | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
 
   const reload = async () => {
     setError('')
-    try {
-      setCreations(await fetchAllCreationsAdmin())
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Chargement impossible.')
-    } finally { setLoading(false) }
+    try { setCreations(await fetchAllCreationsAdmin()) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Chargement impossible.') }
+    finally { setLoading(false) }
   }
 
   useEffect(() => { void reload() }, [])
@@ -178,22 +277,15 @@ export default function CreationsAdmin() {
 
   if (editing) {
     const creation = editing === 'new' ? undefined : creations.find((item) => item.id === editing)
-    return (
-      <CreationForm
-        key={editing}
-        creation={creation}
-        onDone={() => { setEditing(null); void reload() }}
-        onCancel={() => setEditing(null)}
-      />
-    )
+    return <CreationForm key={editing} creation={creation} onDone={() => { setEditing(null); void reload() }} onCancel={() => setEditing(null)} />
   }
 
   return (
     <section className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-3xl font-bold">Réalisations clients</h2>
-          <p className="text-sm text-muted mt-1">Stockées dans un bucket privé, publiées uniquement avec accord.</p>
+          <h2 className="font-display text-3xl font-bold">Mes réalisations</h2>
+          <p className="text-sm text-muted mt-1">Postez vos créations portées par vos clientes (jusqu’à 5 photos glissables).</p>
         </div>
         <button type="button" className="btn btn-primary !px-3.5 text-sm shrink-0" onClick={() => setEditing('new')}>
           <Plus size={16} />Nouvelle
@@ -203,56 +295,41 @@ export default function CreationsAdmin() {
       {error && <p className="card p-3 text-sm text-terracotta" role="alert">{error}</p>}
 
       {creations.length === 0 ? (
-        <div className="card p-6 text-center text-muted">Aucune réalisation pour le moment.</div>
+        <div className="card p-6 text-center text-muted text-sm">Aucune réalisation ajoutée pour le moment.</div>
       ) : (
         <div className="grid gap-3">
           {creations.map((creation) => (
             <article key={creation.id} className="card p-4 space-y-3">
               <div className="flex gap-3">
-                {creation.photoUrl ? (
-                  <img src={creation.photoUrl} alt="" className="w-20 h-20 rounded-xl object-cover bg-cream shrink-0" />
+                {creation.photos[0]?.url ? (
+                  <img src={creation.photos[0].url} alt="" className="w-20 h-20 rounded-xl object-cover bg-cream shrink-0" />
                 ) : (
                   <span className="w-20 h-20 rounded-xl bg-cream grid place-items-center text-muted shrink-0"><ImagePlus size={22} /></span>
                 )}
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold">{creation.title}</h3>
-                    <span className={`chip ${creation.published && creation.agreementDate ? 'bg-green-100 text-green-800' : 'bg-cream text-muted'}`}>
-                      {creation.published && creation.agreementDate ? 'Publiée' : 'Masquée'}
+                    <span className={`chip ${creation.published ? 'bg-green-100 text-green-800' : 'bg-cream text-muted'}`}>
+                      {creation.published ? 'Publiée' : 'Masquée'}
                     </span>
                   </div>
-                  <p className="text-xs text-muted mt-1">{creation.fabric} · {creation.clientName || 'Prénom non affiché'}</p>
                   <p className="text-xs text-muted mt-1">
-                    {creation.agreementDate ? `Accord : ${formatLocalDate(creation.agreementDate)}` : 'Accord client manquant'}
+                    {creation.clientName || 'Cliente discrète'} · {creation.photos.length} photo(s) · {formatLocalDate(creation.date)}
                   </p>
+                  {creation.clientPromo && <p className="text-xs text-terracotta mt-0.5 line-clamp-1">Promo : {creation.clientPromo}</p>}
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => setEditing(creation.id)}>
                   <Pencil size={14} />Modifier
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-outline !px-3 text-xs"
-                  onClick={() => {
-                    if (!creation.published && (!creation.agreementDate || !creation.photoPath)) {
-                      setError('Date d’accord et photo sont obligatoires avant publication.')
-                      return
-                    }
-                    void saveCreationAdmin({ ...creation, published: !creation.published })
-                      .then(reload)
-                      .catch((c) => setError(c instanceof Error ? c.message : 'Erreur'))
-                  }}
-                >
+                <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => void saveCreationAdmin({ ...creation, published: !creation.published }).then(reload)}>
                   {creation.published ? 'Masquer' : 'Publier'}
                 </button>
                 <button
                   type="button"
                   className="btn btn-outline !px-3 text-xs text-terracotta"
-                  onClick={() => {
-                    if (!window.confirm(`Supprimer « ${creation.title} » et sa photo ?`)) return
-                    void deleteCreationAdmin(creation).then(reload).catch((c) => setError(c instanceof Error ? c.message : 'Erreur'))
-                  }}
+                  onClick={() => setPendingDelete(creation)}
                 >
                   <Trash2 size={14} />Supprimer
                 </button>
@@ -260,6 +337,23 @@ export default function CreationsAdmin() {
             </article>
           ))}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmModal
+          title="Supprimer cette réalisation ?"
+          message={`« ${pendingDelete.title} » et ses médias seront définitivement retirés.`}
+          confirmLabel="Supprimer"
+          busy={deleting}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setDeleting(true)
+            void deleteCreationAdmin(pendingDelete)
+              .then(() => { setPendingDelete(null); return reload() })
+              .catch((c) => setError(c instanceof Error ? c.message : 'Suppression impossible.'))
+              .finally(() => setDeleting(false))
+          }}
+        />
       )}
     </section>
   )

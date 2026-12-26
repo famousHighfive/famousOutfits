@@ -1,7 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
+import { CartProvider } from './components/CartContext'
 import ErrorBoundary from './components/ErrorBoundary'
+import OpeningSplash from './components/OpeningSplash'
 import { SettingsProvider } from './components/SettingsContext'
 import { ThemeProvider } from './components/ThemeProvider'
 import './index.css'
@@ -12,9 +14,12 @@ createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
       <ThemeProvider>
         <SettingsProvider>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
+          <CartProvider>
+            <OpeningSplash />
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </CartProvider>
         </SettingsProvider>
       </ThemeProvider>
     </ErrorBoundary>

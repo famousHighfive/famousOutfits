@@ -1,61 +1,59 @@
-import { ExternalLink, ImagePlus, Pencil, Play, Plus, Trash2, X } from 'lucide-react'
+import { ExternalLink, Pencil, Play, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { uploadOutfitImage } from '../lib/images'
+import { uploadOutfitVideo } from '../lib/images'
 import { deleteVideoAdmin, fetchAllVideosAdmin, saveVideoAdmin, toggleVideoPublishedAdmin, type VideoItem } from '../lib/store'
+import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
+import ConfirmModal from './ConfirmModal'
 
-function slugify(value: string) {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+function makeAutoSlug(title: string): string {
+  const base = title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 32) || 'video'
+  const rand = Math.random().toString(36).slice(2, 7)
+  return `${base}-${rand}`
 }
 
 function VideoForm({
   video,
-  existingVideos,
   onDone,
   onCancel,
 }: {
   video?: VideoItem
-  existingVideos: VideoItem[]
   onDone: () => void
   onCancel: () => void
 }) {
   const [title, setTitle] = useState(video?.title ?? '')
-  const [slug, setSlug] = useState(video?.slug ?? '')
   const [description, setDescription] = useState(video?.description ?? '')
   const [url, setUrl] = useState(video?.url ?? '')
-  const [coverUrl, setCoverUrl] = useState(video?.coverUrl ?? '')
   const [published, setPublished] = useState(video?.published ?? true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const uploadCover = async (file?: File) => {
+  const uploadFile = async (file?: File) => {
     if (!file) return
     setBusy(true); setError('')
-    try { setCoverUrl(await uploadOutfitImage(file)) }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Image non téléversée.') }
+    try { setUrl(await uploadOutfitVideo(file)) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Upload impossible.') }
     finally { setBusy(false) }
   }
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
-    if (!safeExternalUrl(url)) { setError('Collez une URL http:// ou https:// valide.'); return }
     if (!title.trim()) { setError('Donnez un titre à la vidéo.'); return }
-    const finalSlug = slugify(slug || title)
-    if (!finalSlug) { setError('Le slug est invalide.'); return }
-    if (existingVideos.some((item) => item.slug === finalSlug && item.id !== video?.id)) {
-      setError('Ce slug est déjà utilisé.')
-      return
-    }
-    setBusy(true)
-    setError('')
+    if (!safeExternalUrl(url)) { setError('Collez un lien valide ou téléversez une vidéo.'); return }
+    setBusy(true); setError('')
     try {
       await saveVideoAdmin({
         id: video?.id,
         title: title.trim(),
-        slug: finalSlug,
+        slug: video?.slug || makeAutoSlug(title),
         description: description.trim(),
         url: url.trim(),
-        coverUrl: coverUrl.trim(),
         published,
       })
       onDone()
@@ -67,39 +65,45 @@ function VideoForm({
   const previewUrl = safeExternalUrl(url)
 
   return (
-    <form onSubmit={(e) => void save(e)} className="card p-5 space-y-4 animate-fade-up">
+    <form onSubmit={(e) => void save(e)} className="card p-5 sm:p-6 space-y-4 animate-fade-up">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-display text-3xl font-bold">{video ? 'Modifier la vidéo' : 'Nouvelle vidéo'}</h3>
-        <button type="button" className="btn btn-outline text-sm" onClick={onCancel}><X size={15} />Annuler</button>
+        <div>
+          <h3 className="font-display text-3xl font-bold">{video ? 'Modifier la vidéo' : 'Nouvelle vidéo'}</h3>
+          <p className="text-xs text-muted mt-1">Ajoutez un tuto ou une coulisse avec un lien ou un fichier vidéo.</p>
+        </div>
+        <button type="button" className="btn btn-outline text-sm shrink-0" onClick={onCancel}><X size={15} />Annuler</button>
       </div>
-
-      <div className="grid sm:grid-cols-2 gap-3">
-        <label className="text-sm font-semibold">Titre<input className="input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} required /></label>
-        <label className="text-sm font-semibold">Slug<input className="input mt-1" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="coupe-du-top" /></label>
-      </div>
-
-      <label className="block text-sm font-semibold">Description<textarea className="input mt-1 min-h-24" value={description} onChange={(e) => setDescription(e.target.value)} /></label>
 
       <label className="block text-sm font-semibold">
-        Lien YouTube, TikTok ou Instagram
-        <input className="input mt-1" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" required />
+        Titre de la vidéo
+        <input className="input mt-1" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. Comment porter le top croisé de 3 façons" required />
       </label>
-      {previewUrl && (
-        <a className="inline-flex items-center gap-2 text-sm font-semibold text-terracotta underline underline-offset-4" href={previewUrl} target="_blank" rel="noopener noreferrer">
-          Vérifier le lien<ExternalLink size={15} />
-        </a>
-      )}
 
-      <div className="bg-cream rounded-2xl p-4 flex items-center gap-3">
-        {coverUrl ? (
-          <img src={coverUrl} alt="Aperçu miniature" className="w-20 h-14 rounded-xl object-cover" />
-        ) : (
-          <span className="w-20 h-14 rounded-xl bg-surface grid place-items-center text-muted"><ImagePlus size={20} /></span>
-        )}
-        <label className="btn btn-outline text-sm cursor-pointer">
-          {busy ? 'Traitement…' : 'Image de couverture (optionnel)'}
-          <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => { void uploadCover(e.target.files?.[0]); e.target.value = '' }} />
+      <label className="block text-sm font-semibold">
+        Description
+        <textarea className="input mt-1 min-h-24" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Expliquez en quelques mots ce que montre ce tuto…" />
+      </label>
+
+      <div className="bg-cream rounded-2xl p-4 space-y-3">
+        <label className="block text-sm font-semibold">
+          Lien vidéo (YouTube, TikTok, Instagram) ou fichier uploadé
+          <input className="input mt-1" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.youtube.com/watch?v=... ou TikTok/Instagram" />
         </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="btn btn-outline text-sm cursor-pointer">
+            <Upload size={15} />
+            {busy ? 'Envoi vidéo…' : 'Téléverser une vidéo (max 20 Mo)'}
+            <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" disabled={busy} onChange={(e) => { void uploadFile(e.target.files?.[0]); e.target.value = '' }} />
+          </label>
+          {previewUrl && !isDirectVideoUrl(previewUrl) && (
+            <a className="inline-flex items-center gap-1.5 text-xs font-semibold text-terracotta underline underline-offset-4" href={previewUrl} target="_blank" rel="noopener noreferrer">
+              Vérifier le lien<ExternalLink size={14} />
+            </a>
+          )}
+        </div>
+        {previewUrl && isDirectVideoUrl(previewUrl) && (
+          <video src={previewUrl} controls playsInline className="w-full max-h-56 rounded-xl bg-black" />
+        )}
       </div>
 
       <label className="flex items-center gap-3 min-h-11 text-sm font-semibold cursor-pointer">
@@ -119,6 +123,8 @@ export default function VideosAdmin() {
   const [videos, setVideos] = useState<VideoItem[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<VideoItem | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
 
   const reload = async () => {
@@ -138,7 +144,6 @@ export default function VideosAdmin() {
       <VideoForm
         key={editing}
         video={video}
-        existingVideos={videos}
         onDone={() => { setEditing(null); void reload() }}
         onCancel={() => setEditing(null)}
       />
@@ -149,8 +154,8 @@ export default function VideosAdmin() {
     <section className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-3xl font-bold">Vidéos</h2>
-          <p className="text-sm text-muted mt-1">Liens externes intégrés sur `/videos/:slug` avec QR code permanent.</p>
+          <h2 className="font-display text-3xl font-bold">Mes vidéos & tutos</h2>
+          <p className="text-sm text-muted mt-1">Tutos, astuces et coulisses de l’atelier (lien ou fichier vidéo).</p>
         </div>
         <button type="button" className="btn btn-primary !px-3.5 text-sm shrink-0" onClick={() => setEditing('new')}>
           <Plus size={16} />Nouvelle
@@ -160,12 +165,12 @@ export default function VideosAdmin() {
       {error && <p className="card p-3 text-sm text-terracotta" role="alert">{error}</p>}
 
       {videos.length === 0 ? (
-        <div className="card p-6 text-center text-muted">Aucune vidéo pour le moment.</div>
+        <div className="card p-6 text-center text-muted text-sm">Aucune vidéo ajoutée pour le moment.</div>
       ) : (
         <div className="grid gap-3">
           {videos.map((video) => (
             <article key={video.id} className="card p-4 space-y-3">
-              <div className="flex gap-3">
+              <div className="flex gap-3 items-center">
                 <span className="w-12 h-12 rounded-full surface-contrast grid place-items-center shrink-0">
                   <Play size={19} fill="currentColor" />
                 </span>
@@ -176,7 +181,7 @@ export default function VideosAdmin() {
                       {video.published ? 'Publiée' : 'Masquée'}
                     </span>
                   </div>
-                  <p className="text-xs text-muted mt-1">/videos/{video.slug}</p>
+                  {video.description && <p className="text-xs text-muted line-clamp-1 mt-0.5">{video.description}</p>}
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -189,10 +194,7 @@ export default function VideosAdmin() {
                 <button
                   type="button"
                   className="btn btn-outline !px-3 text-xs text-terracotta"
-                  onClick={() => {
-                    if (!window.confirm(`Supprimer « ${video.title} » ?`)) return
-                    void deleteVideoAdmin(video).then(reload).catch((c) => setError(c instanceof Error ? c.message : 'Erreur'))
-                  }}
+                  onClick={() => setPendingDelete(video)}
                 >
                   <Trash2 size={14} />Supprimer
                 </button>
@@ -200,6 +202,23 @@ export default function VideosAdmin() {
             </article>
           ))}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmModal
+          title="Supprimer cette vidéo ?"
+          message={`La vidéo « ${pendingDelete.title} » sera définitivement retirée.`}
+          confirmLabel="Supprimer"
+          busy={deleting}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setDeleting(true)
+            void deleteVideoAdmin(pendingDelete)
+              .then(() => { setPendingDelete(null); return reload() })
+              .catch((c) => setError(c instanceof Error ? c.message : 'Suppression impossible.'))
+              .finally(() => setDeleting(false))
+          }}
+        />
       )}
     </section>
   )

@@ -1,17 +1,25 @@
-import { ArrowDown, ArrowUp, ImagePlus, Play, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ImagePlus, Link2, Play, Plus, Tag, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { formatPrice } from '../lib/format'
 import { uploadOutfitImage, uploadOutfitVideo } from '../lib/images'
-import { isDirectVideoUrl } from '../lib/video'
-import { safeExternalUrl } from '../theme'
 import {
+  addCategoryAdmin,
+  deleteCategoryAdmin,
   deleteOutfitAdmin,
   fetchAllOutfitsAdmin,
+  fetchCategories,
+  generateLocalRef,
   saveOutfitAdmin,
   toggleOutfitPublishedAdmin,
   updateOutfitOrderAdmin,
+  type Category,
   type Outfit,
 } from '../lib/store'
+import { isDirectVideoUrl } from '../lib/video'
+import { safeExternalUrl } from '../theme'
+import ConfirmModal from './ConfirmModal'
+
+const MAX_PHOTOS = 5
 
 interface VariantDraft {
   id?: string
@@ -22,74 +30,143 @@ interface VariantDraft {
   published: boolean
 }
 
+function CategoriesManager({
+  categories,
+  onChange,
+}: {
+  categories: Category[]
+  onChange: () => Promise<void>
+}) {
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [pendingCat, setPendingCat] = useState<Category | null>(null)
+  const [error, setError] = useState('')
+
+  const add = async () => {
+    const clean = name.trim()
+    if (!clean) return
+    setBusy(true); setError('')
+    try {
+      await addCategoryAdmin(clean, categories.length + 1)
+      setName('')
+      await onChange()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Ajout impossible.')
+    } finally { setBusy(false) }
+  }
+
+  const confirmRemove = async () => {
+    if (!pendingCat) return
+    setBusy(true); setError('')
+    try {
+      await deleteCategoryAdmin(pendingCat.id)
+      setPendingCat(null)
+      await onChange()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Suppression impossible.')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="card p-4 sm:p-5 bg-cream border-0 space-y-3">
+      <div className="flex items-center gap-2">
+        <Tag size={17} className="text-terracotta" />
+        <h3 className="font-semibold text-sm">Gérer les catégories</h3>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {categories.map((cat) => (
+          <span key={cat.id} className="chip bg-surface border border-line text-ink min-h-9">
+            {cat.name}
+            <button
+              type="button"
+              aria-label={`Supprimer ${cat.name}`}
+              disabled={busy}
+              onClick={() => setPendingCat(cat)}
+              className="ml-1 w-5 h-5 grid place-items-center text-muted hover:text-terracotta cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          </span>
+        ))}
+        {categories.length === 0 && <p className="text-xs text-muted">Aucune catégorie enregistrée.</p>}
+      </div>
+      <div className="flex gap-2">
+        <input
+          className="input !min-h-11 text-sm"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Ex. Combinaisons, Robes de soirée…"
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add() } }}
+        />
+        <button type="button" className="btn btn-outline !min-h-11 text-xs shrink-0" disabled={busy} onClick={() => void add()}>
+          <Plus size={15} />Ajouter
+        </button>
+      </div>
+      {error && <p className="text-xs text-terracotta" role="alert">{error}</p>}
+      {pendingCat && (
+        <ConfirmModal
+          title="Supprimer cette catégorie ?"
+          message={`La catégorie « ${pendingCat.name} » sera retirée de la liste.`}
+          confirmLabel="Supprimer"
+          busy={busy}
+          onCancel={() => setPendingCat(null)}
+          onConfirm={() => void confirmRemove()}
+        />
+      )}
+    </div>
+  )
+}
+
 function OutfitForm({
   outfit,
+  categories,
   defaultOrder,
+  onCategoriesRefresh,
   onDone,
   onCancel,
 }: {
   outfit?: Outfit
+  categories: Category[]
   defaultOrder: number
+  onCategoriesRefresh: () => Promise<void>
   onDone: () => void
   onCancel: () => void
 }) {
+  const [reference] = useState(outfit?.reference ?? generateLocalRef())
   const [name, setName] = useState(outfit?.name ?? '')
-  const [category, setCategory] = useState(outfit?.category ?? '')
+  const [category, setCategory] = useState(outfit?.category ?? categories[0]?.name ?? '')
+  const [newCategory, setNewCategory] = useState('')
   const [description, setDescription] = useState(outfit?.description ?? '')
   const [price, setPrice] = useState(outfit?.price?.toString() ?? '')
   const [currency, setCurrency] = useState(outfit?.currency ?? 'FCFA')
-  const [sizes, setSizes] = useState(outfit?.sizes.join(', ') ?? 'XS, S, M, L, XL')
-  const [coverPhoto, setCoverPhoto] = useState(outfit?.coverPhoto ?? '')
+  const [sizes, setSizes] = useState(outfit?.sizes.join(', ') ?? 'S, M, L, XL')
   const [videoUrl, setVideoUrl] = useState(outfit?.videoUrl ?? '')
   const [published, setPublished] = useState(outfit?.published ?? true)
   const [variants, setVariants] = useState<VariantDraft[]>(
     outfit?.variants.map((v) => ({
-      id: v.id,
-      key: v.id,
-      name: v.name,
-      hex: v.hex ?? '',
-      photo: v.photo,
-      published: v.published,
+      id: v.id, key: v.id, name: v.name, hex: v.hex ?? '', photo: v.photo, published: v.published,
     })) ?? [],
   )
+  const [photoLink, setPhotoLink] = useState('')
+  const [photoLinkLabel, setPhotoLinkLabel] = useState('')
   const [removedUrls, setRemovedUrls] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const uploadCover = async (file?: File) => {
-    if (!file) return
-    setBusy(true); setError('')
-    try {
-      const url = await uploadOutfitImage(file)
-      if (coverPhoto) setRemovedUrls((curr) => [...curr, coverPhoto])
-      setCoverPhoto(url)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Image non téléversée.')
-    } finally { setBusy(false) }
-  }
+  const remaining = MAX_PHOTOS - variants.length
 
-  const uploadVideoFile = async (file?: File) => {
-    if (!file) return
-    setBusy(true); setError('')
-    try {
-      const url = await uploadOutfitVideo(file)
-      if (videoUrl) setRemovedUrls((curr) => [...curr, videoUrl])
-      setVideoUrl(url)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Vidéo non téléversée.')
-    } finally { setBusy(false) }
-  }
-
-  const addVariants = async (files: FileList | null) => {
+  const addVariantFiles = async (files: FileList | null) => {
     if (!files?.length) return
+    if (remaining <= 0) { setError(`Maximum ${MAX_PHOTOS} images par tenue.`); return }
+    const slice = Array.from(files).slice(0, remaining)
     setBusy(true); setError('')
     try {
       const additions: VariantDraft[] = []
-      for (const file of Array.from(files)) {
+      for (const file of slice) {
         const photo = await uploadOutfitImage(file)
         additions.push({
           key: crypto.randomUUID(),
-          name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') || 'Variante',
+          name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ') || 'Tissu',
           hex: '',
           photo,
           published: true,
@@ -99,6 +176,25 @@ function OutfitForm({
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Upload impossible.')
     } finally { setBusy(false) }
+  }
+
+  const addVariantByLink = () => {
+    setError('')
+    if (remaining <= 0) { setError(`Maximum ${MAX_PHOTOS} images par tenue.`); return }
+    const safe = safeExternalUrl(photoLink)
+    if (!safe) { setError('Collez un lien image valide (https://...).'); return }
+    setVariants((curr) => [
+      ...curr,
+      {
+        key: crypto.randomUUID(),
+        name: photoLinkLabel.trim() || `Modèle ${curr.length + 1}`,
+        hex: '',
+        photo: safe,
+        published: true,
+      },
+    ])
+    setPhotoLink('')
+    setPhotoLinkLabel('')
   }
 
   const replaceVariant = async (key: string, file?: File) => {
@@ -118,23 +214,29 @@ function OutfitForm({
     } finally { setBusy(false) }
   }
 
-  const removeVariant = (variant: VariantDraft) => {
-    setRemovedUrls((curr) => [...curr, variant.photo])
-    setVariants((curr) => curr.filter((item) => item.key !== variant.key))
+  const uploadVideoFile = async (file?: File) => {
+    if (!file) return
+    setBusy(true); setError('')
+    try {
+      const url = await uploadOutfitVideo(file)
+      if (videoUrl) setRemovedUrls((curr) => [...curr, videoUrl])
+      setVideoUrl(url)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Vidéo non téléversée.')
+    } finally { setBusy(false) }
   }
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
     setError('')
-    const numericPrice = price.trim() === '' ? null : Number(price.replace(',', '.'))
     if (!name.trim()) { setError('Donnez un nom à la tenue.'); return }
+    const numericPrice = price.trim() === '' ? null : Number(price.replace(',', '.'))
     if (numericPrice !== null && (!Number.isFinite(numericPrice) || numericPrice < 0)) {
       setError('Le prix doit être un nombre positif ou vide.')
       return
     }
-    const finalCover = coverPhoto || variants[0]?.photo || ''
-    if (!finalCover) {
-      setError('Ajoutez au moins une image de couverture ou de variante.')
+    if (variants.length === 0) {
+      setError('Ajoutez au moins une photo (avec son libellé) via upload ou lien.')
       return
     }
     const cleanVideo = videoUrl.trim()
@@ -143,24 +245,30 @@ function OutfitForm({
       return
     }
 
+    let finalCategory = newCategory.trim() || category.trim() || 'Tenues'
     setBusy(true)
     try {
+      if (newCategory.trim() && !categories.some((c) => c.name.toLowerCase() === newCategory.trim().toLowerCase())) {
+        await addCategoryAdmin(newCategory.trim(), categories.length + 1)
+        await onCategoriesRefresh()
+      }
       await saveOutfitAdmin(
         {
           id: outfit?.id,
+          reference,
           name: name.trim(),
-          category: category.trim() || 'Tenues',
+          category: finalCategory,
           description: description.trim(),
           price: numericPrice,
           currency: currency.trim() || 'FCFA',
           sizes: sizes.split(',').map((s) => s.trim()).filter(Boolean),
-          coverPhoto: finalCover,
+          coverPhoto: variants[0].photo,
           videoUrl: cleanVideo,
           order: outfit?.order ?? defaultOrder,
           published,
           variants: variants.map((v, index) => ({
             id: v.id,
-            name: v.name.trim() || 'Variante',
+            name: v.name.trim() || `Variante ${index + 1}`,
             hex: /^#[0-9A-Fa-f]{6}$/.test(v.hex.trim()) ? v.hex.trim() : null,
             photo: v.photo,
             order: index + 1,
@@ -176,56 +284,121 @@ function OutfitForm({
   }
 
   return (
-    <form onSubmit={(e) => void save(e)} className="card p-5 space-y-4 animate-fade-up">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-display text-3xl font-bold">{outfit ? 'Modifier la tenue' : 'Nouvelle tenue'}</h3>
-        <button type="button" className="btn btn-outline text-sm" onClick={onCancel}><X size={15} />Annuler</button>
+    <form onSubmit={(e) => void save(e)} className="card p-5 sm:p-6 space-y-5 animate-fade-up">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <span className="chip bg-cream text-terracotta text-[11px]">Référence auto : {reference}</span>
+          <h3 className="font-display text-3xl font-bold mt-2">{outfit ? 'Modifier la tenue' : 'Nouvelle tenue'}</h3>
+        </div>
+        <button type="button" className="btn btn-outline text-sm shrink-0" onClick={onCancel}><X size={15} />Annuler</button>
       </div>
 
       <div className="grid sm:grid-cols-2 gap-3">
-        <label className="text-sm font-semibold">Nom de la tenue<input className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} required /></label>
-        <label className="text-sm font-semibold">Catégorie<input className="input mt-1" value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Hauts, Shorts, Robes…" /></label>
+        <label className="text-sm font-semibold">
+          Nom de la tenue
+          <input className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex. Mini robe croisée wax" required />
+        </label>
+        <label className="text-sm font-semibold">
+          Catégorie existante
+          <select className="input mt-1" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">Choisir une catégorie…</option>
+            {categories.map((cat) => <option key={cat.id} value={cat.name}>{cat.name}</option>)}
+            {category && !categories.some((c) => c.name === category) && <option value={category}>{category}</option>}
+          </select>
+        </label>
       </div>
 
-      <label className="block text-sm font-semibold">Description<textarea className="input mt-1 min-h-24" value={description} onChange={(e) => setDescription(e.target.value)} /></label>
+      <label className="block text-sm font-semibold">
+        Ou créer une nouvelle catégorie directement (optionnel)
+        <input className="input mt-1" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="Ex. Bomba, Agavo, Tenue de fête…" />
+      </label>
+
+      <label className="block text-sm font-semibold">
+        Description
+        <textarea className="input mt-1 min-h-24" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Décrivez la coupe, le confort, les tissus conseillés…" />
+      </label>
 
       <div className="grid grid-cols-2 gap-3">
-        <label className="text-sm font-semibold">Prix (vide = à définir)<input className="input mt-1" type="number" min="0" step="100" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-        <label className="text-sm font-semibold">Devise<input className="input mt-1" value={currency} onChange={(e) => setCurrency(e.target.value)} /></label>
+        <label className="text-sm font-semibold">
+          Prix (vide si à confirmer)
+          <input className="input mt-1" type="number" min="0" step="100" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Ex. 15000" />
+        </label>
+        <label className="text-sm font-semibold">
+          Devise
+          <input className="input mt-1" value={currency} onChange={(e) => setCurrency(e.target.value)} placeholder="FCFA" />
+        </label>
       </div>
 
-      <label className="block text-sm font-semibold">Tailles (séparées par des virgules)<input className="input mt-1" value={sizes} onChange={(e) => setSizes(e.target.value)} /></label>
+      <label className="block text-sm font-semibold">
+        Tailles disponibles (séparées par des virgules)
+        <input className="input mt-1" value={sizes} onChange={(e) => setSizes(e.target.value)} placeholder="Ex. S, M, L, XL ou Unique" />
+      </label>
 
+      {/* Photos & variantes (max 5, upload OU lien, chacune avec son libellé) */}
       <div className="border-t border-line pt-4 space-y-3">
-        <h4 className="font-semibold">Photo de couverture</h4>
-        <div className="flex items-center gap-3">
-          {coverPhoto ? (
-            <img src={coverPhoto} alt="Aperçu couverture" className="w-20 h-20 rounded-xl object-cover" />
-          ) : (
-            <div className="w-20 h-20 rounded-xl bg-cream grid place-items-center text-terracotta"><ImagePlus size={24} /></div>
-          )}
-          <label className="btn btn-outline text-sm cursor-pointer">
-            Téléverser
-            <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => { void uploadCover(e.target.files?.[0]); e.target.value = '' }} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 className="font-semibold">Photos de la tenue & tissus ({variants.length}/{MAX_PHOTOS})</h4>
+            <p className="text-xs text-muted">Chaque image a son libellé et s’affiche en miniature sur la fiche. La 1ère image sert d’aperçu en collection.</p>
+          </div>
+          <label className={`btn btn-outline text-xs shrink-0 ${remaining <= 0 || busy ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
+            <Upload size={14} />Téléverser ({remaining} max)
+            <input type="file" accept="image/*" multiple className="sr-only" disabled={remaining <= 0 || busy} onChange={(e) => { void addVariantFiles(e.target.files); e.target.value = '' }} />
           </label>
+        </div>
+
+        {/* Ajout par lien */}
+        <div className="bg-cream rounded-2xl p-3 grid sm:grid-cols-[1fr_170px_auto] gap-2">
+          <input className="input !min-h-11 text-sm" type="url" value={photoLink} onChange={(e) => setPhotoLink(e.target.value)} placeholder="Ou coller le lien d’une image (https://...)" />
+          <input className="input !min-h-11 text-sm" value={photoLinkLabel} onChange={(e) => setPhotoLinkLabel(e.target.value)} placeholder="Libellé (ex. Wax bleu)" />
+          <button type="button" className="btn btn-outline !min-h-11 text-xs shrink-0" disabled={remaining <= 0} onClick={addVariantByLink}>
+            <Link2 size={14} />Ajouter
+          </button>
+        </div>
+
+        <div className="grid gap-3">
+          {variants.map((variant, index) => (
+            <div key={variant.key} className="flex gap-3 items-start bg-cream p-3 rounded-2xl">
+              <img src={variant.photo} alt={variant.name} className="w-16 h-16 rounded-xl object-cover shrink-0 bg-surface" />
+              <div className="flex-1 min-w-0 space-y-2">
+                <div className="grid sm:grid-cols-[1fr_115px] gap-2">
+                  <input aria-label={`Libellé photo ${index + 1}`} className="input !min-h-11 !py-1 text-sm" value={variant.name} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, name: e.target.value } : item))} placeholder="Ex. Terracotta uni, Wax vert…" />
+                  <input aria-label={`Couleur hex ${index + 1}`} className="input !min-h-11 !py-1 text-sm" value={variant.hex} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, hex: e.target.value } : item))} placeholder="#8A3B5C" />
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  <label className="inline-flex items-center gap-1.5 min-h-8 cursor-pointer font-semibold">
+                    <input type="checkbox" className="w-4 h-4 accent-terracotta" checked={variant.published} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, published: e.target.checked } : item))} />
+                    Visible
+                  </label>
+                  <label className="font-semibold underline cursor-pointer">
+                    Remplacer<input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => { void replaceVariant(variant.key, e.target.files?.[0]); e.target.value = '' }} />
+                  </label>
+                  <button type="button" className="font-semibold text-terracotta cursor-pointer" onClick={() => { setRemovedUrls((u) => [...u, variant.photo]); setVariants((curr) => curr.filter((i) => i.key !== variant.key)) }}>
+                    Supprimer
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+          {variants.length === 0 && (
+            <div className="p-4 rounded-2xl border border-dashed border-line text-center text-xs text-muted flex flex-col items-center gap-1.5">
+              <ImagePlus size={20} />
+              Ajoutez jusqu’à {MAX_PHOTOS} photos de votre tenue (upload ou lien).
+            </div>
+          )}
         </div>
       </div>
 
+      {/* Vidéo optionnelle (lien OU upload) */}
       <div className="border-t border-line pt-4 space-y-3">
         <div>
           <h4 className="font-semibold flex items-center gap-2"><Play size={16} className="text-terracotta" />Vidéo de la tenue (optionnel)</h4>
-          <p className="text-xs text-muted mt-0.5">Collez un lien YouTube / TikTok / Instagram ou téléversez une courte vidéo (MP4/WebM, max 20 Mo).</p>
+          <p className="text-xs text-muted mt-0.5">Elle apparaîtra juste après les photos dans la galerie. Lien ou fichier MP4/WebM/MOV (max 20 Mo).</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            className="input text-sm"
-            type="url"
-            value={videoUrl}
-            onChange={(e) => setVideoUrl(e.target.value)}
-            placeholder="https://www.youtube.com/watch?v=… ou TikTok/Instagram"
-          />
+          <input className="input text-sm" type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Coller un lien YouTube, TikTok, Instagram…" />
           <label className="btn btn-outline text-sm cursor-pointer shrink-0">
-            <Play size={15} />Téléverser
+            <Upload size={15} />Téléverser
             <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" disabled={busy} onChange={(e) => { void uploadVideoFile(e.target.files?.[0]); e.target.value = '' }} />
           </label>
         </div>
@@ -239,68 +412,21 @@ function OutfitForm({
               )}
               <span className="text-xs text-muted truncate">{videoUrl}</span>
             </div>
-            <button
-              type="button"
-              className="text-xs font-semibold text-terracotta min-h-10 px-2 shrink-0 cursor-pointer"
-              onClick={() => {
-                setRemovedUrls((curr) => [...curr, videoUrl])
-                setVideoUrl('')
-              }}
-            >
+            <button type="button" className="text-xs font-semibold text-terracotta cursor-pointer shrink-0" onClick={() => { setRemovedUrls((u) => [...u, videoUrl]); setVideoUrl('') }}>
               Retirer
             </button>
           </div>
         )}
       </div>
 
-      <div className="border-t border-line pt-4 space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h4 className="font-semibold">Variantes de tissu / motif</h4>
-            <p className="text-xs text-muted">Nom, photo, couleur hex optionnelle et visibilité.</p>
-          </div>
-          <label className="btn btn-outline text-sm cursor-pointer shrink-0">
-            <Plus size={15} />Ajouter
-            <input type="file" accept="image/*" multiple className="sr-only" disabled={busy} onChange={(e) => { void addVariants(e.target.files); e.target.value = '' }} />
-          </label>
-        </div>
-
-        <div className="grid gap-3">
-          {variants.map((variant, index) => (
-            <div key={variant.key} className="flex gap-3 items-start bg-cream p-3 rounded-2xl">
-              <img src={variant.photo} alt={variant.name} className="w-16 h-16 rounded-xl object-cover shrink-0" />
-              <div className="flex-1 min-w-0 space-y-2">
-                <div className="grid sm:grid-cols-[1fr_110px] gap-2">
-                  <input aria-label={`Nom variante ${index + 1}`} className="input !min-h-11 !py-1 text-sm" value={variant.name} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, name: e.target.value } : item))} placeholder="Nom du tissu" />
-                  <input aria-label={`Couleur hex ${index + 1}`} className="input !min-h-11 !py-1 text-sm" value={variant.hex} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, hex: e.target.value } : item))} placeholder="#8A3B5C" />
-                </div>
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <label className="inline-flex items-center gap-1.5 min-h-9 cursor-pointer font-semibold">
-                    <input type="checkbox" className="w-4 h-4 accent-terracotta" checked={variant.published} onChange={(e) => setVariants((curr) => curr.map((item) => item.key === variant.key ? { ...item, published: e.target.checked } : item))} />
-                    Visible
-                  </label>
-                  <label className="font-semibold underline cursor-pointer min-h-9 inline-flex items-center">
-                    Remplacer
-                    <input type="file" accept="image/*" className="sr-only" disabled={busy} onChange={(e) => { void replaceVariant(variant.key, e.target.files?.[0]); e.target.value = '' }} />
-                  </label>
-                  <button type="button" className="font-semibold text-terracotta min-h-9 cursor-pointer" onClick={() => removeVariant(variant)}>
-                    Supprimer
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
       <label className="flex items-center gap-3 min-h-11 text-sm font-semibold cursor-pointer">
         <input type="checkbox" className="w-5 h-5 accent-terracotta" checked={published} onChange={(e) => setPublished(e.target.checked)} />
-        Publier dans la collection
+        Publier cette tenue dans ma collection
       </label>
 
       {error && <p className="text-sm text-terracotta" role="alert">{error}</p>}
       <button className="btn btn-primary w-full" type="submit" disabled={busy}>
-        {busy ? 'Traitement…' : outfit ? 'Enregistrer les modifications' : 'Créer la tenue'}
+        {busy ? 'Enregistrement…' : outfit ? 'Enregistrer les modifications' : 'Ajouter à ma collection'}
       </button>
     </form>
   )
@@ -308,14 +434,20 @@ function OutfitForm({
 
 export default function OutfitAdmin() {
   const [outfits, setOutfits] = useState<Outfit[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [showCats, setShowCats] = useState(false)
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Outfit | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
 
   const reload = async () => {
     setError('')
     try {
-      setOutfits(await fetchAllOutfitsAdmin())
+      const [o, c] = await Promise.all([fetchAllOutfitsAdmin(), fetchCategories(true)])
+      setOutfits(o)
+      setCategories(c)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Chargement impossible.')
     } finally { setLoading(false) }
@@ -328,15 +460,11 @@ export default function OutfitAdmin() {
     if (target < 0 || target >= outfits.length) return
     const a = outfits[index]
     const b = outfits[target]
-    try {
-      await Promise.all([
-        updateOutfitOrderAdmin(a.id, b.order),
-        updateOutfitOrderAdmin(b.id, a.order === b.order ? b.order + delta : a.order),
-      ])
-      await reload()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Réordonnancement impossible.')
-    }
+    await Promise.all([
+      updateOutfitOrderAdmin(a.id, b.order),
+      updateOutfitOrderAdmin(b.id, a.order === b.order ? b.order + delta : a.order),
+    ])
+    await reload()
   }
 
   if (loading) return <div className="card p-6 text-sm text-muted">Chargement de la collection…</div>
@@ -347,7 +475,9 @@ export default function OutfitAdmin() {
       <OutfitForm
         key={editing}
         outfit={outfit}
+        categories={categories}
         defaultOrder={outfits.length + 1}
+        onCategoriesRefresh={async () => setCategories(await fetchCategories(true))}
         onDone={() => { setEditing(null); void reload() }}
         onCancel={() => setEditing(null)}
       />
@@ -356,20 +486,27 @@ export default function OutfitAdmin() {
 
   return (
     <section className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-3xl font-bold">Collection</h2>
-          <p className="text-sm text-muted mt-1">Tenues publiées et variantes de tissu ou motif.</p>
+          <h2 className="font-display text-3xl font-bold">Ma collection</h2>
+          <p className="text-sm text-muted mt-1">Ajoutez vos tenues avec jusqu’à 5 photos libellées et une vidéo optionnelle.</p>
         </div>
-        <button type="button" className="btn btn-primary !px-3.5 text-sm shrink-0" onClick={() => setEditing('new')}>
-          <Plus size={16} />Nouvelle
-        </button>
+        <div className="flex gap-2">
+          <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => setShowCats((s) => !s)}>
+            <Tag size={14} />Catégories
+          </button>
+          <button type="button" className="btn btn-primary !px-3.5 text-sm" onClick={() => setEditing('new')}>
+            <Plus size={16} />Nouvelle tenue
+          </button>
+        </div>
       </div>
+
+      {showCats && <CategoriesManager categories={categories} onChange={async () => setCategories(await fetchCategories(true))} />}
 
       {error && <p className="card p-3 text-sm text-terracotta" role="alert">{error}</p>}
 
       {outfits.length === 0 ? (
-        <div className="card p-6 text-center text-muted">Aucune tenue pour le moment.</div>
+        <div className="card p-6 text-center text-muted text-sm">Aucune tenue ajoutée pour le moment.</div>
       ) : (
         <div className="grid gap-3">
           {outfits.map((outfit, index) => (
@@ -378,38 +515,29 @@ export default function OutfitAdmin() {
                 <img src={outfit.coverPhoto || outfit.variants[0]?.photo} alt="" className="w-20 h-20 rounded-xl object-cover bg-cream shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-semibold text-sm">{outfit.name}</h3>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-widest text-terracotta">Réf. {outfit.reference}</span>
+                      <h3 className="font-semibold text-sm">{outfit.name}</h3>
+                    </div>
                     <span className={`chip shrink-0 ${outfit.published ? 'bg-green-100 text-green-800' : 'bg-cream text-muted'}`}>
                       {outfit.published ? 'Publiée' : 'Masquée'}
                     </span>
                   </div>
                   <p className="text-xs text-muted mt-1">{outfit.category} · {formatPrice(outfit.price, outfit.currency)}</p>
-                  <p className="text-xs text-muted mt-1">Tailles : {outfit.sizes.join(', ') || 'à définir'} · {outfit.variants.length} variante(s)</p>
+                  <p className="text-xs text-muted mt-0.5">{outfit.variants.length} photo(s){outfit.videoUrl ? ' · + vidéo' : ''}</p>
                 </div>
               </div>
-
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => setEditing(outfit.id)}>Modifier</button>
-                <button
-                  type="button"
-                  className="btn btn-outline !px-3 text-xs"
-                  onClick={() => void toggleOutfitPublishedAdmin(outfit.id, !outfit.published).then(reload)}
-                >
+                <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => void toggleOutfitPublishedAdmin(outfit.id, !outfit.published).then(reload)}>
                   {outfit.published ? 'Masquer' : 'Publier'}
                 </button>
-                <button type="button" className="btn btn-outline !px-2.5 text-xs" disabled={index === 0} aria-label="Monter" onClick={() => void swapOrder(index, -1)}>
-                  <ArrowUp size={14} />
-                </button>
-                <button type="button" className="btn btn-outline !px-2.5 text-xs" disabled={index === outfits.length - 1} aria-label="Descendre" onClick={() => void swapOrder(index, 1)}>
-                  <ArrowDown size={14} />
-                </button>
+                <button type="button" className="btn btn-outline !px-2.5 text-xs" disabled={index === 0} aria-label="Monter" onClick={() => void swapOrder(index, -1)}><ArrowUp size={14} /></button>
+                <button type="button" className="btn btn-outline !px-2.5 text-xs" disabled={index === outfits.length - 1} aria-label="Descendre" onClick={() => void swapOrder(index, 1)}><ArrowDown size={14} /></button>
                 <button
                   type="button"
                   className="btn btn-outline !px-3 text-xs text-terracotta"
-                  onClick={() => {
-                    if (!window.confirm(`Supprimer « ${outfit.name} » et ses images ?`)) return
-                    void deleteOutfitAdmin(outfit).then(reload).catch((c) => setError(c instanceof Error ? c.message : 'Erreur'))
-                  }}
+                  onClick={() => setPendingDelete(outfit)}
                 >
                   <Trash2 size={14} />Supprimer
                 </button>
@@ -417,6 +545,23 @@ export default function OutfitAdmin() {
             </article>
           ))}
         </div>
+      )}
+
+      {pendingDelete && (
+        <ConfirmModal
+          title="Supprimer cette tenue ?"
+          message={`« ${pendingDelete.name} » (${pendingDelete.reference}) et ses images seront définitivement supprimées.`}
+          confirmLabel="Supprimer"
+          busy={deleting}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            setDeleting(true)
+            void deleteOutfitAdmin(pendingDelete)
+              .then(() => { setPendingDelete(null); return reload() })
+              .catch((c) => setError(c instanceof Error ? c.message : 'Suppression impossible.'))
+              .finally(() => setDeleting(false))
+          }}
+        />
       )}
     </section>
   )

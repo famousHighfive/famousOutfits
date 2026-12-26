@@ -1,165 +1,87 @@
 # FamousOutfits — Cahier des charges (`cdc.md`)
 
-Dernière mise à jour : version cible de production (v2).
+Version cible de production — **v3**.
 
 ## 1. Vision & objectif
 
-**FamousOutfits** est la vitrine mobile-first et l’outil d’atelier sur mesure de **FASSINOU Mechide Georgine Agossa**, styliste modéliste en formation.
+**FamousOutfits** est la vitrine mobile-first, la boutique de sélection sur mesure et l’outil d’atelier de **FASSINOU Mechide Georgine Agossa**, styliste modéliste en formation à Cotonou.
 
-La plateforme poursuit trois objectifs :
-1. **Présenter** les créations, la collection (tenues + variantes de tissu/motif) et les vidéos de l’atelier.
-2. **Accompagner** les visiteurs grâce à **Agossi**, l’assistante IA de Mechide (propulsée par un modèle **Qwen**).
-3. **Simplifier la prise de mesures** via des tickets privés sécurisés, des formats réutilisables et un PDF atelier (« Déclaré » / « Réel »).
+La plateforme vise à :
+1. **Mettre en valeur** la créatrice et ses tenues faites pour tout type de personne.
+2. **Permettre de commander facilement** via un **panier récapitulatif PDF** contenant la **référence unique** de chaque modèle.
+3. **Accompagner à distance** pour la prise de mesures (lien privé, **PDF** ou **image PNG** à remettre à un tailleur de proximité pour tout habit : bomba, agavo, chemise, robe, jupe…).
+4. **Assister les visiteuses** avec **Agossi**, l’assistante IA de Mechide (modèle **Qwen** via Groq et Edge Function Supabase).
 
-Deux rôles seulement :
-- **Visiteur / client** (sans compte).
-- **Administratrice unique** (authentifiée par Supabase Auth).
-
-> Aucun paiement, panier ni compte client ne fait partie du périmètre. Les commandes passent par WhatsApp.
+Aucun paiement en ligne ni compte client : la confirmation finale se fait en privé (WhatsApp ou autres contacts).
 
 ---
 
-## 2. Identité visuelle & les 3 thèmes
+## 2. Expérience visuelle, ouverture & 3 thèmes
 
-La charte graphique est centralisée dans une source unique de tokens (`src/theme.ts` + variables CSS dans `src/index.css`) avec un sélecteur de thème persistant (`localStorage`) et anti-flash au chargement.
-
-| Thème | Identifiant | Ambiance |
-|---|---|---|
-| **Clair** | `light` | Ivoire `#FFFBF8`, prune `#8A3B5C`, encre `#261C25`, or doux `#B98A5A` |
-| **Sombre** | `dark` | Velours nuit `#120D12`, surface `#1D151D`, prune rosé `#D988A8`, texte ivoire |
-| **Mechide** *(Rose d’amour)* | `mechide` | Innovation signature : pétale poudré `#FFF1F5`, framboise romantique `#C22B6B`, encre bordeaux `#3B1528`, or rosé `#D49A89`, halos nacrés subtils |
-
-Typographies : **Cormorant Garamond** (titres éditoriaux) et **Manrope** (interface et lecture). Icônes SVG (`lucide-react`), aucun emoji dans l’interface.
+- **Écran d’ouverture à volets** (`OpeningSplash.tsx`) : animation de rideau split avec loader discret qui s’ouvre sur l’accueil à la première arrivée de la session (respecte `prefers-reduced-motion`).
+- **Hero split façon VELORA** : moitié gauche claire, moitié droite teintée selon le thème, mot géant `FAM | OUS` enjambant la séparation, photo réelle de Mechide (`/images/mechide.jpg`) centrée au premier plan et cartes flottantes de vrais modèles publiés.
+- **Footer éditorial façon Fix Web Sites (FWS)** : grand bandeau sombre, navigation haute, horloge en direct de **Cotonou**, mot géant **`Famous Outfits`** pleine largeur.
+- **3 thèmes persistants** :
+  - **Clair** (`light`) : ivoire, prune d’atelier & bleu nuit éditorial.
+  - **Sombre** (`dark`) : velours nuit & prune rosé.
+  - **Mechide** (`mechide`) : **Rose d’amour** (pétale poudré, framboise romantique, halos nacrés, pétales CSS légers).
 
 ---
 
-## 3. Assistante IA : **Agossi**
+## 3. Vocabulaire & parcours publics
 
-- **Nom** : Agossi (l’assistante virtuelle de Mechide).
-- **Avatar** : portrait de jeune femme au **teint café** et **cheveux touffus** (`/images/agossi-avatar.png`).
-- **Moteur LLM** : modèle **Qwen** via une **Supabase Edge Function** (`agossi-chat`) compatible API OpenAI (`QWEN_API_URL`, `QWEN_API_KEY`, `QWEN_MODEL`). La clé API n’est jamais exposée côté client.
-- **Comportement** :
-  - Accessible via un bouton flottant discret sur les pages publiques (chargé paresseusement pour ne pas alourdir le chargement initial).
-  - Répond en français avec un ton chaleureux, précis et élégant.
-  - S’appuie dynamiquement sur les **données réelles publiées** de Supabase (`settings`, `outfits`, `outfit_variants`, `creations`, `videos`).
-  - N’invente **jamais** de prix, de délai, de biographie ni d’information absente de la base.
-  - Oriente vers WhatsApp pour commander ou demander un lien privé de mesures.
-  - N’a **jamais** accès aux tickets privés, mesures clients, contacts ni données admin.
-- **Protection** : validation stricte du payload côté Edge Function, longueur de message et historique plafonnés, limitation de débit (rate limiting) par empreinte IP hashée stockée en base (`assistant_rate_limits`), conversations non conservées côté serveur pour préserver la vie privée et le quota Supabase.
-- **Désactivable** : l’administratrice peut activer/désactiver Agossi et personnaliser son message d’accueil depuis l’onglet **Réglages**.
-
----
-
-## 4. Pages, routes & parcours
-
-Navigation mobile en bas d’écran à **4 entrées** : Accueil, Collection, Réalisations, Vidéos. « À propos », sélecteur de thème, réseaux sociaux et accès admin sont dans le menu / en-tête.
-
-| Route | Page | Contenu & comportement |
-|---|---|---|
-| `/` | Accueil | Accroche courte mobile-first, 3 cartes (Collection, Réalisations, Vidéos), parcours mesures résumé, bouton WhatsApp |
-| `/collection` | Collection | Grille responsive des tenues publiées (nom, catégorie, prix ou « Prix à définir », tailles, aperçu des variantes) |
-| `/collection/:id` | Détail tenue | Grande photo, choix de taille, choix de variante tissu/motif, bouton **« Je veux celle-ci »** (WhatsApp prérempli) |
-| `/realisations` | Réalisations clients | Grille responsive des créations publiées **avec accord client** |
-| `/realisations/:id` | Détail réalisation | Photo signée depuis le bucket privé, tissu, date, description, prénom si autorisé |
-| `/videos` | Vidéos | Grille de démonstrations (couverture configurable, plateforme). Un clic ouvre la page `/videos/:slug` |
-| `/videos/:slug` | Lecteur vidéo | Iframe intégrée (YouTube, TikTok, Instagram) sans masquer les contrôles, plein écran, lien direct, partage (Web Share → copie → WhatsApp), QR code vers `/videos/:slug` téléchargeable en PNG |
-| `/a-propos` | À propos | Présentation réelle de la styliste, portrait, liens WhatsApp et réseaux sociaux |
-| `/mesure/:token` | Formulaire privé | `noindex, nofollow` (HTML + en-tête HTTP), saisie guidée en cm (clavier numérique, validation `0 < n <= 400`), schéma indicatif, sauvegarde locale du brouillon, récapitulatif, envoi via RPC, téléchargement PDF |
-| `/admin` | Administration | `noindex, nofollow`, authentification **Supabase Auth** uniquement (un seul compte autorisé via `admins`) |
-| `*` | 404 | Page « Page introuvable » avec retour vers l’accueil |
+- **Accueil (`/`)** : hero split, 3 cartes (*Collection*, *Réalisations*, *Vidéos*) au vocabulaire proche des clientes, et bloc pédagogique **« Sans qu’on se rencontre, je peux coudre à ta taille »**.
+- **Collection (`/collection` & `/collection/:id`)** :
+  - Filtres par catégories dynamiques (`categories`).
+  - Bouton **Aperçu** sur chaque carte (modal rapide) + page détail complète.
+  - **Pas de photo de couverture séparée** : jusqu’à **5 images libellées** affichées en miniatures sous la grande image, + **vidéo optionnelle** à la suite.
+  - **Clic sur la grande image → Lightbox plein écran avec zoom**.
+  - Chaque tenue possède une **référence unique** (`FO-XXXXXX`).
+- **Panier (`CartDrawer.tsx`)** :
+  - Ajout d’une tenue avec variante, taille et quantité.
+  - **« Passer la commande (PDF) »** génère et télécharge un PDF récapitulatif avec références, tailles, quantités et prix.
+  - Invite la cliente à **envoyer le PDF en privé à Mechide** avec lien direct WhatsApp et redirection vers la page de contacts.
+- **Réalisations (`/realisations` & `/realisations/:id`)** :
+  - **Carrousel glissable style Instagram** jusqu’à **5 photos** choisies librement par la styliste (avec zoom).
+  - Vidéo optionnelle.
+  - **Aucun champ de date d’accord client** dans le formulaire.
+  - Champs optionnels pour **promouvoir l’activité de la cliente** et lui laisser **un petit mot**.
+- **Vidéos (`/videos` & `/videos/:slug`)** :
+  - Tutos & coulisses (lien YouTube/TikTok/Instagram **ou** fichier MP4/WebM/MOV uploadé).
+  - Lecteur plein écran, partage et **QR code permanent** téléchargeable en PNG.
+- **À propos (`/a-propos`)** :
+  - Grande photo de Mechide en arrière-plan de haut de page.
+  - Bio suivie de **2 blocs séparés par une ligne** : **Parcours professionnel** et **Expériences sociales** (participation à la danse du 1er août 2022 en tant qu’**Agodji** au défilé de l’Indépendance ; responsable des orphelins durant son cursus scolaire).
+  - CTA **« Prendre rendez-vous avec moi »** ouvrant un modal proposant **Téléphone, WhatsApp, Facebook, Instagram, TikTok, Gmail**.
+- **Mesures (`/mesure/:token`)** : saisie guidée en cm (clavier numérique, `noindex`), brouillon local, envoi RPC sécurisé, téléchargement PDF.
 
 ---
 
-## 5. Parcours de prise de mesures
+## 4. Assistante IA : **Agossi** (Qwen via Groq)
 
-1. L’administratrice crée un ticket : nom du client, contact, sexe, format de mesures réutilisable (avec possibilité de cocher/décocher les champs et d’ajouter des mesures libres).
-2. Le ticket fige une **copie (`fields`)** des mesures demandées : modifier un format ensuite n’altère pas les tickets existants.
-3. Le lien `/mesure/:token` (jeton aléatoire **128 bits** généré côté PostgreSQL) est copiable ou envoyable par WhatsApp (directement vers le contact du client si c’est un numéro) **avec les liens des réseaux sociaux inclus**.
-4. Le client saisit ses mesures en centimètres (sauvegarde brouillon dans son navigateur), vérifie, puis envoie via la RPC `submit_measurements`.
-5. Statuts : **`cree` → `rempli` → `verifie`**. Le lien expire après **14 jours** ou **dès l’envoi**.
-6. L’administratrice saisit les mesures réelles (`reelles`) dans l’admin et télécharge le **PDF atelier** (colonnes « Déclaré » et « Réel », pagination propre).
-
-Catalogue par défaut (`src/config/measures.ts`, à valider avec la styliste) :
-- **Haut** : encolure, carrure devant, carrure dos, poitrine, sous-poitrine, taille, longueur d’épaule, longueur de manche, tour de bras, poignet, longueur du haut.
-- **Bas** : hanches, taille-genou, taille-sol, tour de cuisse, entrejambe, longueur voulue.
-- **Extras catalogue** : longueur du bras, largeur du dos, tour du cou, largeur du vêtement, hauteur souhaitée.
+- Avatar portrait teint café / cheveux touffus (`/images/agossi-avatar.jpg`).
+- Edge Function `supabase/functions/agossi-chat` (secrets `QWEN_API_KEY`, `QWEN_API_URL`, `QWEN_MODEL` — jamais côté client).
+- Contexte réel lu en base (tenues + références, réalisations, vidéos, parcours, contacts).
+- Paramétrable dans `/admin` → **Réglages** : activation, message d’accueil, **infos complémentaires** et **interdictions strictes**.
 
 ---
 
-## 6. Espace administratrice (`/admin`)
+## 5. Espace administratrice (`/admin`)
 
-- **Tickets** : créer, copier le lien (avec retour visuel par ticket), envoyer par WhatsApp au client (avec réseaux sociaux), voir le statut, saisir et enregistrer le réel, marquer vérifié, télécharger le PDF atelier, supprimer.
-- **Formats** : créer, modifier, supprimer des formats réutilisables de mesures.
-- **Collection** : créer/modifier/publier/masquer/réordonner/supprimer des tenues et leurs variantes tissu/motif (photo, nom, couleur hex optionnelle, visibilité).
-- **Réalisations (Clients)** : saisie obligatoire de la **date d’accord client** avant **tout téléversement de photo** et avant publication ; suppression nettoyant le fichier Storage.
-- **Vidéos** : ajouter, modifier, publier/masquer, supprimer (URL `http(s)` validée, slug unique, image de couverture optionnelle).
-- **Réglages** : WhatsApp, Instagram, TikTok, YouTube (URLs validées), texte « À propos », activation et message d’accueil d’**Agossi**.
+1. **Mes formats** : bascule **Grille / Liste**, détail au clic avec toutes les mesures requises, boutons **Utiliser ce format**, **PDF vierge**, **Image PNG**, **Partager**, Modifier/Supprimer.
+2. **Tickets** : explication claire pour les clients éloignés (tailleur de proximité, papier/bloc-notes, renvoi WhatsApp) ; création douce avec ajustement des mesures ; export **Lien + PDF + Image PNG + Partager + WhatsApp** ; saisie des mesures réelles.
+3. **Références** : recherche instantanée par référence panier (`FO-...`), nom, catégorie ou mot de description pour reconnaître immédiatement un modèle.
+4. **Collection** : gestion des **catégories**, création de tenues (max 5 photos via **upload ou lien** chacune avec son libellé + vidéo optionnelle via **upload ou lien**).
+5. **Réalisations** : max 5 photos (**upload ou lien**) avec badge *Réalisation* / *Inspiration*, vidéo optionnelle, promo cliente et petit mot.
+6. **Vidéos** : titre, description, **lien ou upload vidéo** (slug auto-généré masqué, pas de couverture).
+7. **Réglages** : tous les contacts, contenus **À propos** (parcours pro + expériences sociales), et consignes **Agossi** (infos complémentaires + interdictions).
 
----
-
-## 7. Architecture technique & Supabase
-
-**Front-end** : React 19, TypeScript, Vite, React Router 7, Tailwind CSS v4, `lucide-react`, `qrcode.react`, `jsPDF`, `@supabase/supabase-js`.  
-**Déploiement front** : Vercel (réécriture SPA + en-têtes HTTP de sécurité dans `vercel.json`).
-
-### Base de données (`supabase/migrations.sql` unique et idempotente)
-
-| Table | Rôle | Accès |
-|---|---|---|
-| `admins` | Administratrice unique (`singleton = true`) | Lecture de sa propre ligne authentifiée |
-| `outfits` | Tenues de la collection | Public (publiées), Admin (tout) |
-| `outfit_variants` | Variantes tissu/motif liées à `outfits` | Public (si variante + tenue publiées), Admin (tout) |
-| `creations` | Réalisations clients (`check (not publie or date_accord is not null)`) | Public (publiées avec accord), Admin (tout) |
-| `videos` | Vidéos externes (`url_externe` http/https vérifiée) | Public (publiées), Admin (tout) |
-| `measurement_formats` | Modèles réutilisables de mesures | Admin uniquement |
-| `measure_tickets` | Tickets privés (jeton 128 bits, `format_id` FK `on delete set null`) | Admin uniquement ; public via RPC `get_ticket` |
-| `measurements` | Valeurs `declarees` et `reelles` (JSONB) | Admin uniquement ; public via RPC `submit_measurements` |
-| `settings` | Réglages publics + config Agossi (singleton) | Public (lecture), Admin (écriture) |
-| `assistant_rate_limits` | Limitation de débit d’Agossi (IP hashée) | Edge Function (`service_role`) uniquement |
-
-### Stockage Supabase (Storage)
-
-- Bucket **`outfits`** (`public = true`) : photos de la collection, variantes et couvertures vidéo. Lecture publique, écriture/suppression réservées à l’admin.
-- Bucket **`realisation-photos`** (`public = false`) : photos clients stockées sous `{creation_id}/{uuid}.webp`.
-  - L’**insertion** exige en SQL que la création associée existe et possède une **`date_accord` non nulle**.
-  - La **lecture** publique (via URLs signées) n’est autorisée que si la création est publiée et possède une `date_accord`.
-
-### Fonctions SQL (`security definer`)
-
-- `is_admin()` : vérifie `auth.uid()` dans `admins`.
-- `get_ticket(p_token text)` : retourne uniquement les champs nécessaires au formulaire (`client`, `sexe`, `type_vetement`, `format_name`, `fields`, `expires_at`), jamais `contact`.
-- `submit_measurements(p_token text, p_values jsonb)` : vérifie le jeton actif (`for update`), la taille JSON, que chaque clé appartient à `t.fields`, et que chaque valeur est un nombre valide entre `0` et `400`.
-
-### Edge Functions
-
-- `supabase/functions/agossi-chat` : chat IA Agossi propulsé par **Qwen**, alimenté par le catalogue public réel, rate-limité, sans exposition de clé secrète.
+Placeholders clairs sur tous les champs pour guider l’utilisatrice.
 
 ---
 
-## 8. Exigences de sécurité & performance
+## 6. Architecture Supabase (`supabase/migrations.sql` unique)
 
-### Sécurité
-1. RLS activée sur **toutes** les tables et sur `storage.objects`.
-2. Aucune clé secrète (`service_role`, `QWEN_API_KEY`) dans le code React.
-3. Aucun identifiant ni donnée de démonstration en dur dans le dépôt.
-4. En-têtes HTTP dans `vercel.json` : `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `X-Robots-Tag: noindex, nofollow` sur `/mesure/*` et `/admin`.
-5. Validation stricte des URLs externes (`http:` / `https:`) et des IDs d’intégration vidéo.
-6. Compression des images côté client avant upload (WebP, max 1600 px, qualité 0.80).
-
-### Performance & légèreté
-- Chargement paresseux (`lazy`) de toutes les routes secondaires et du tiroir **Agossi**.
-- Cache mémoire léger sur les lectures publiques (aucune écriture `localStorage` à la lecture).
-- `loading="lazy"` + `decoding="async"` sur les images secondaires, `fetchPriority="high"` sur l’image hero.
-- Conversion recommandée des visuels statiques en WebP (~100–200 Ko max par image).
-- Zéro dépendance lourde ajoutée (pas de SDK IA côté client, pas de lib de state externe).
-
----
-
-## 9. Points à valider avec la styliste
-
-- [ ] Liste définitive des mesures par défaut selon sa méthode de patronage.
-- [ ] Nom, prix réels, tailles et photos définitives de la collection.
-- [ ] Numéro WhatsApp professionnel et liens Instagram / TikTok / YouTube officiels.
-- [ ] Biographie et portrait définitifs pour `/a-propos`.
-- [ ] Validation du fournisseur et du nom exact du modèle **Qwen** à connecter sur `agossi-chat`.
-- [ ] Choix de l’hébergement commercial (Vercel Pro ou alternative autorisant la vente ; limites Supabase gratuit : 500 Mo DB, 1 Go fichiers, pause après 7 jours sans activité).
+Tables : `admins`, `categories`, `outfits` (avec `reference` unique et `video_url`), `outfit_variants`, `creations` (`photos` JSONB, `video_url`, `client_promo`, `client_note`), `videos`, `measurement_formats`, `measure_tickets`, `measurements`, `settings` (contacts complets + parcours + Agossi), `assistant_rate_limits`.  
+Buckets Storage : `outfits` et `realisation-photos` (images WebP + vidéos MP4/WebM/MOV max 20 Mo).  
+RLS activée sur toutes les tables ; RPC `security definer` (`is_admin`, `get_ticket`, `submit_measurements`, `check_assistant_rate_limit`).
