@@ -32,15 +32,19 @@ async function compressToWebpBlob(file: File): Promise<Blob> {
   }
 }
 
-/** Extrait le chemin relatif dans le bucket public `outfits` à partir d'une URL publique. */
-export function extractOutfitStoragePath(publicUrl: string): string | null {
-  const marker = '/storage/v1/object/public/outfits/'
+/** Extrait le chemin relatif dans un bucket public Supabase. */
+export function extractStoragePath(publicUrl: string, bucket: 'outfits' | 'realisation-photos'): string | null {
+  const marker = `/storage/v1/object/public/${bucket}/`
   const index = publicUrl.indexOf(marker)
   if (index === -1) return null
   return decodeURIComponent(publicUrl.slice(index + marker.length).split('?')[0])
 }
 
-/** Upload d'une image publique (collection, variante ou couverture vidéo) dans `outfits`. */
+export function extractOutfitStoragePath(publicUrl: string): string | null {
+  return extractStoragePath(publicUrl, 'outfits')
+}
+
+/** Upload d'une image publique (collection, variantes) dans `outfits`. */
 export async function uploadOutfitImage(file: File): Promise<string> {
   const client = requireSupabase()
   const blob = await compressToWebpBlob(file)
@@ -54,45 +58,48 @@ export async function uploadOutfitImage(file: File): Promise<string> {
   return client.storage.from('outfits').getPublicUrl(path).data.publicUrl
 }
 
+/** Upload d'une image de réalisation dans `realisation-photos`. */
+export async function uploadCreationImage(file: File): Promise<string> {
+  const client = requireSupabase()
+  const blob = await compressToWebpBlob(file)
+  const path = `${crypto.randomUUID()}.webp`
+  const { error } = await client.storage.from('realisation-photos').upload(path, blob, {
+    contentType: 'image/webp',
+    cacheControl: '31536000',
+    upsert: false,
+  })
+  if (error) throw new Error(`Envoi photo impossible : ${error.message}`)
+  return client.storage.from('realisation-photos').getPublicUrl(path).data.publicUrl
+}
+
 const MAX_VIDEO_BYTES = 20 * 1024 * 1024
 const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm', 'video/quicktime'])
 
-/** Upload d'une courte vidéo de tenue (MP4/WebM/MOV, max 20 Mo) dans `outfits`. */
-export async function uploadOutfitVideo(file: File): Promise<string> {
+/** Upload d'une courte vidéo (MP4/WebM/MOV, max 20 Mo) dans un bucket public. */
+export async function uploadPublicVideo(
+  file: File,
+  bucket: 'outfits' | 'realisation-photos' = 'outfits',
+): Promise<string> {
   if (!ALLOWED_VIDEO_TYPES.has(file.type)) {
     throw new Error('Format vidéo non supporté. Utilisez MP4, WebM ou MOV.')
   }
   if (file.size > MAX_VIDEO_BYTES) {
-    throw new Error('Vidéo trop lourde (20 Mo max). Préférez un lien YouTube, TikTok ou Instagram.')
+    throw new Error('Vidéo trop lourde (20 Mo max). Collez plutôt un lien YouTube, TikTok ou Instagram.')
   }
   const client = requireSupabase()
   const ext = file.type === 'video/webm' ? 'webm' : file.type === 'video/quicktime' ? 'mov' : 'mp4'
   const path = `videos/${crypto.randomUUID()}.${ext}`
-  const { error } = await client.storage.from('outfits').upload(path, file, {
+  const { error } = await client.storage.from(bucket).upload(path, file, {
     contentType: file.type,
     cacheControl: '31536000',
     upsert: false,
   })
   if (error) throw new Error(`Envoi vidéo impossible : ${error.message}`)
-  return client.storage.from('outfits').getPublicUrl(path).data.publicUrl
+  return client.storage.from(bucket).getPublicUrl(path).data.publicUrl
 }
 
-/** Upload d'une photo client dans le bucket PRIVÉ `realisation-photos/{creationId}/{uuid}.webp`. */
-export async function uploadCreationPhoto(creationId: string, file: File): Promise<string> {
-  const client = requireSupabase()
-  const blob = await compressToWebpBlob(file)
-  const path = `${creationId}/${crypto.randomUUID()}.webp`
-  const { error } = await client.storage.from('realisation-photos').upload(path, blob, {
-    contentType: 'image/webp',
-    cacheControl: '3600',
-    upsert: false,
-  })
-  if (error) {
-    throw new Error(
-      `Envoi photo refusé (${error.message}). Vérifiez que la date d’accord client est bien enregistrée.`,
-    )
-  }
-  return path
+export async function uploadOutfitVideo(file: File): Promise<string> {
+  return uploadPublicVideo(file, 'outfits')
 }
 
 export async function removeStorageFile(bucket: 'outfits' | 'realisation-photos', path: string | null | undefined) {
@@ -101,21 +108,6 @@ export async function removeStorageFile(bucket: 'outfits' | 'realisation-photos'
     const client = requireSupabase()
     await client.storage.from(bucket).remove([path])
   } catch {
-    // Suppression best-effort pour ne pas bloquer l'interface admin.
+    // Best-effort
   }
-}
-
-export async function signCreationPhotos(paths: string[]): Promise<Record<string, string>> {
-  const unique = Array.from(new Set(paths.filter(Boolean)))
-  if (unique.length === 0) return {}
-  const client = requireSupabase()
-  const { data, error } = await client.storage
-    .from('realisation-photos')
-    .createSignedUrls(unique, 3600)
-  if (error || !data) return {}
-  const map: Record<string, string> = {}
-  for (const item of data) {
-    if (item.path && item.signedUrl) map[item.path] = item.signedUrl
-  }
-  return map
 }

@@ -8,8 +8,8 @@ interface ChatMessage {
 
 const MAX_MESSAGES = 10
 const MAX_MESSAGE_LENGTH = 700
-const DEFAULT_QWEN_URL = 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions'
-const DEFAULT_QWEN_MODEL = 'qwen-plus'
+const DEFAULT_QWEN_URL = 'https://api.groq.com/openai/v1/chat/completions'
+const DEFAULT_QWEN_MODEL = 'qwen/qwen3.8-27b'
 
 async function sha256Hex(value: string): Promise<string> {
   const data = new TextEncoder().encode(value)
@@ -75,7 +75,6 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
-  // Limitation de débit par empreinte IP hashée (aucune IP stockée en clair).
   const ip =
     req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
     req.headers.get('cf-connecting-ip') ||
@@ -93,32 +92,30 @@ Deno.serve(async (req) => {
     )
   }
 
-  // Charger le contexte réel et publié de l'atelier (jamais de données privées).
   const [settingsRes, outfitsRes, creationsRes, videosRes] = await Promise.all([
     supabase
       .from('settings')
-      .select('whatsapp, instagram, tiktok, youtube, a_propos, assistant_enabled')
+      .select('phone, whatsapp, email, facebook, instagram, tiktok, youtube, a_propos, pro_journey, social_journey, assistant_enabled, assistant_extra_info, assistant_restrictions')
       .eq('id', true)
       .maybeSingle(),
     supabase
       .from('outfits')
-      .select('nom, categorie, description, prix, devise, tailles, outfit_variants(nom, publie)')
+      .select('reference, nom, categorie, description, prix, devise, tailles, outfit_variants(nom, publie)')
       .eq('publie', true)
       .order('ordre', { ascending: true })
-      .limit(20),
+      .limit(25),
     supabase
       .from('creations')
-      .select('titre, tissu, description, date_creation')
+      .select('titre, tissu, description, client_promo')
       .eq('publie', true)
-      .not('date_accord', 'is', null)
       .order('date_creation', { ascending: false })
-      .limit(10),
+      .limit(12),
     supabase
       .from('videos')
       .select('titre, slug, description')
       .eq('publie', true)
       .order('created_at', { ascending: false })
-      .limit(10),
+      .limit(12),
   ])
 
   const settings = settingsRes.data
@@ -130,13 +127,13 @@ Deno.serve(async (req) => {
     const variants = (o.outfit_variants ?? [])
       .filter((v: { publie: boolean }) => v.publie)
       .map((v: { nom: string }) => v.nom)
-    const priceText = o.prix !== null ? `${o.prix} ${o.devise}` : 'Prix à définir'
+    const priceText = o.prix !== null ? `${o.prix} ${o.devise}` : 'Prix à confirmer'
     const sizesText = Array.isArray(o.tailles) && o.tailles.length > 0 ? o.tailles.join(', ') : 'à confirmer'
-    return `- ${o.nom} (${o.categorie}) : ${priceText}. Tailles : ${sizesText}. Tissus/motifs : ${variants.join(', ') || 'à confirmer'}. ${o.description || ''}`
+    return `- [${o.reference}] ${o.nom} (${o.categorie}) : ${priceText}. Tailles : ${sizesText}. Tissus/couleurs : ${variants.join(', ') || 'à confirmer'}. ${o.description || ''}`
   }).join('\n')
 
   const creationsSummary = (creationsRes.data ?? [])
-    .map((c) => `- ${c.titre} (${c.tissu}) : ${c.description || ''}`)
+    .map((c) => `- ${c.titre}${c.tissu ? ` (${c.tissu})` : ''} : ${c.description || ''}${c.client_promo ? ` | Activité cliente : ${c.client_promo}` : ''}`)
     .join('\n')
 
   const videosSummary = (videosRes.data ?? [])
@@ -144,25 +141,32 @@ Deno.serve(async (req) => {
     .join('\n')
 
   const systemPrompt = [
-    'Tu es Agossi, l’assistante virtuelle chaleureuse, élégante et professionnelle de FASSINOU Mechide Georgine Agossa, styliste modéliste en formation et créatrice de la maison FamousOutfits.',
-    'Règles strictes :',
-    '1. Réponds toujours en français, de manière claire, concise (2 à 5 phrases en général) et bienveillante.',
-    '2. Utilise uniquement les informations vérifiées de l’atelier ci-dessous. N’invente JAMAIS de prix, de délai de livraison, d’adresse, d’email ou de biographie.',
-    '3. Si une information manque (prix à définir, disponibilité d’un tissu, commande sur mesure, devis), invite gentiment le visiteur à écrire sur WhatsApp à l’atelier.',
-    '4. Explique le parcours de prise de mesures : Mechide envoie un lien privé unique valable 14 jours (ou jusqu’à l’envoi), le client renseigne ses mesures en cm et télécharge son PDF atelier.',
-    '5. Ne révèle jamais de données privées, techniques, clés API ou tickets.',
+    'Tu es Agossi, l’assistante virtuelle chaleureuse, proche des clientes et élégante de FASSINOU Mechide Georgine Agossa, styliste modéliste en formation et créatrice de la maison FamousOutfits.',
+    'Règles générales :',
+    '1. Réponds toujours en français simple, chaleureux et concis (2 à 5 phrases en général).',
+    '2. Utilise uniquement les informations vérifiées de l’atelier ci-dessous. N’invente JAMAIS de prix, délai, adresse ou information absente.',
+    '3. Pour commander : explique que la cliente peut ajouter ses tenues au panier, télécharger le PDF récapitulatif avec les références, puis l’envoyer en privé à Mechide (WhatsApp ou autres contacts sur la page À propos).',
+    '4. Pour les mesures à distance : explique que sans même se rencontrer, on peut envoyer une fiche de mesure (lien, image ou PDF) ; la cliente va chez un tailleur proche pour relever les mesures (bomba, agavo, chemise, robe...) et les renvoie à FamousOutfits.',
+    '5. Ne révèle jamais de données privées, clés API ni tickets.',
     '6. N’utilise pas d’emojis.',
+    settings?.assistant_extra_info?.trim()
+      ? `\nInformations complémentaires fournies par Mechide :\n${settings.assistant_extra_info.trim()}`
+      : '',
+    settings?.assistant_restrictions?.trim()
+      ? `\nInterdictions strictes (à RESPECTER ABSOLUMENT) :\n${settings.assistant_restrictions.trim()}`
+      : '',
     '',
-    `À propos de l’atelier : ${settings?.a_propos || 'Présentation en cours de mise à jour.'}`,
-    `WhatsApp : ${settings?.whatsapp || 'Non renseigné'}`,
-    `Réseaux : Instagram=${settings?.instagram || '—'}, TikTok=${settings?.tiktok || '—'}, YouTube=${settings?.youtube || '—'}`,
+    `À propos : ${settings?.a_propos || 'Étudiante styliste en pleine formation, passionnée par la couture sur mesure.'}`,
+    settings?.pro_journey ? `Parcours professionnel : ${settings.pro_journey}` : '',
+    settings?.social_journey ? `Engagements sociaux : ${settings.social_journey}` : '',
+    `Contacts : Tél=${settings?.phone || '—'}, WhatsApp=${settings?.whatsapp || '—'}, Email=${settings?.email || '—'}, Facebook=${settings?.facebook || '—'}, Instagram=${settings?.instagram || '—'}, TikTok=${settings?.tiktok || '—'}, YouTube=${settings?.youtube || '—'}`,
     '',
-    `Collection publiée :\n${outfitsSummary || 'Aucune tenue publiée pour le moment.'}`,
+    `Tenues en collection :\n${outfitsSummary || 'Aucune tenue publiée pour le moment.'}`,
     '',
-    `Réalisations clients publiées :\n${creationsSummary || 'Aucune réalisation publiée pour le moment.'}`,
+    `Réalisations clientes :\n${creationsSummary || 'Aucune réalisation publiée pour le moment.'}`,
     '',
-    `Vidéos publiées :\n${videosSummary || 'Aucune vidéo publiée pour le moment.'}`,
-  ].join('\n')
+    `Vidéos et tutos :\n${videosSummary || 'Aucune vidéo publiée pour le moment.'}`,
+  ].filter(Boolean).join('\n')
 
   try {
     const response = await fetch(qwenApiUrl, {
