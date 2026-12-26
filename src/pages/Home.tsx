@@ -262,7 +262,7 @@ export default function Home() {
                     Demander ma fiche
                   </a>
                 ) : (
-                  <button type="button" onClick={() => setContactOpen(true)} className="btn bg-white text-ink">
+                  <button type="button" onClick={() => setContactOpen(true)} className="btn bg-white text-[#1F1921] hover:bg-rose">
                     Me contacter
                   </button>
                 )}

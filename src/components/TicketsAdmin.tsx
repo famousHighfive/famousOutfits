@@ -1,4 +1,4 @@
-import { Check, CheckCircle2, Clock3, Copy, Download, FileImage, Link2, MessageCircle, Plus, Ruler, Save, Share2, Trash2, UserRound, X } from 'lucide-react'
+import { Check, CheckCircle2, Clock3, Copy, Download, FileImage, Link2, MessageCircle, Pencil, Plus, Ruler, Save, Share2, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { GARMENT_LABELS, type MeasureDef } from '../config/measures'
 import { formatLocalDate } from '../lib/format'
@@ -39,6 +39,9 @@ export default function TicketsAdmin({ preselectedFormatId }: { preselectedForma
   const [formatId, setFormatId] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [extraFields, setExtraFields] = useState<MeasureDef[]>([])
+  const [editedLabels, setEditedLabels] = useState<Record<string, string>>({})
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null)
+  const [editingLabelValue, setEditingLabelValue] = useState('')
   const [customLabel, setCustomLabel] = useState('')
   const [customZone, setCustomZone] = useState<'haut' | 'bas'>('bas')
   const [created, setCreated] = useState<{
@@ -85,7 +88,26 @@ export default function TicketsAdmin({ preselectedFormatId }: { preselectedForma
     setFormatId(id)
     setSelectedIds(next?.fields.map((field) => field.id) ?? [])
     setExtraFields([])
+    setEditedLabels({})
+    setEditingFieldId(null)
     setError('')
+  }
+
+  const startEditField = (field: MeasureDef) => {
+    setEditingFieldId(field.id)
+    setEditingLabelValue(editedLabels[field.id] ?? field.label)
+  }
+
+  const saveEditField = (id: string, isExtra: boolean) => {
+    const clean = editingLabelValue.trim()
+    if (!clean) return
+    if (isExtra) {
+      setExtraFields((curr) => curr.map((item) => (item.id === id ? { ...item, label: clean } : item)))
+    } else {
+      setEditedLabels((curr) => ({ ...curr, [id]: clean }))
+    }
+    setEditingFieldId(null)
+    setEditingLabelValue('')
   }
 
   const toggleField = (id: string) => {
@@ -105,7 +127,9 @@ export default function TicketsAdmin({ preselectedFormatId }: { preselectedForma
   }
 
   const selectedFields = [
-    ...(format?.fields.filter((field) => selectedIds.includes(field.id)) ?? []),
+    ...(format?.fields
+      .filter((field) => selectedIds.includes(field.id))
+      .map((field) => ({ ...field, label: editedLabels[field.id] ?? field.label })) ?? []),
     ...extraFields,
   ]
 
@@ -239,7 +263,7 @@ export default function TicketsAdmin({ preselectedFormatId }: { preselectedForma
           </div>
 
           <label className="block text-sm font-semibold">
-            Format de base (ajustable juste en dessous)
+            Format de mesures
             <select className="input mt-1" value={format?.id ?? ''} onChange={(e) => chooseFormat(e.target.value)}>
               {formats.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -253,28 +277,91 @@ export default function TicketsAdmin({ preselectedFormatId }: { preselectedForma
             <div className="bg-cream rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold">Mesures incluses</span>
-                <span className="chip bg-surface text-terracotta">{selectedFields.length} cochée(s)</span>
+                <span className="chip bg-surface text-terracotta">{selectedFields.length} mesure(s)</span>
               </div>
-              <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-2">
-                {format.fields.map((field) => (
-                  <label
-                    key={field.id}
-                    className={`flex items-center gap-2 min-h-11 px-3 rounded-xl border text-sm cursor-pointer transition ${
-                      selectedIds.includes(field.id) ? 'border-terracotta bg-surface font-medium' : 'border-transparent bg-surface/55 text-muted'
-                    }`}
-                  >
-                    <input type="checkbox" className="w-4 h-4 accent-terracotta" checked={selectedIds.includes(field.id)} onChange={() => toggleField(field.id)} />
-                    <span className="truncate">{field.label}</span>
-                  </label>
-                ))}
-                {extraFields.map((field) => (
-                  <span key={field.id} className="chip bg-surface text-ink border border-terracotta/30 min-h-11 justify-between">
-                    {field.label}
-                    <button type="button" aria-label={`Retirer ${field.label}`} className="w-7 h-7 grid place-items-center cursor-pointer" onClick={() => setExtraFields((curr) => curr.filter((i) => i.id !== field.id))}>
-                      <X size={13} />
-                    </button>
-                  </span>
-                ))}
+              <div className="grid sm:grid-cols-2 gap-2">
+                {format.fields.map((field) => {
+                  const checked = selectedIds.includes(field.id)
+                  const displayLabel = editedLabels[field.id] ?? field.label
+                  const isEditing = editingFieldId === field.id
+                  return (
+                    <div
+                      key={field.id}
+                      className={`flex items-center gap-2 min-h-11 px-3 py-1.5 rounded-xl border text-sm transition ${
+                        checked ? 'border-terracotta bg-surface font-medium' : 'border-transparent bg-surface/55 text-muted'
+                      }`}
+                    >
+                      <input type="checkbox" className="w-4 h-4 accent-terracotta shrink-0" checked={checked} onChange={() => toggleField(field.id)} />
+                      {isEditing ? (
+                        <div className="flex items-center gap-1 flex-1 min-w-0">
+                          <input
+                            className="input !min-h-8 !py-1 !px-2 text-xs flex-1 min-w-0"
+                            value={editingLabelValue}
+                            onChange={(e) => setEditingLabelValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') { e.preventDefault(); saveEditField(field.id, false) }
+                              if (e.key === 'Escape') setEditingFieldId(null)
+                            }}
+                          />
+                          <button type="button" aria-label="Valider" onClick={() => saveEditField(field.id, false)} className="w-8 h-8 rounded-lg grid place-items-center text-green-700 hover:bg-cream cursor-pointer shrink-0">
+                            <Check size={14} />
+                          </button>
+                          <button type="button" aria-label="Annuler" onClick={() => setEditingFieldId(null)} className="w-8 h-8 rounded-lg grid place-items-center text-muted hover:bg-cream cursor-pointer shrink-0">
+                            <X size={14} />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="truncate flex-1">{displayLabel}</span>
+                          <button type="button" aria-label={`Modifier ${displayLabel}`} onClick={() => startEditField(field)} className="w-8 h-8 rounded-lg grid place-items-center text-muted hover:text-terracotta hover:bg-cream cursor-pointer shrink-0">
+                            <Pencil size={13} />
+                          </button>
+                          {checked && (
+                            <button type="button" aria-label={`Retirer ${displayLabel}`} onClick={() => toggleField(field.id)} className="w-8 h-8 rounded-lg grid place-items-center text-muted hover:text-red-600 hover:bg-cream cursor-pointer shrink-0">
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )
+                })}
+                {extraFields.map((field) => {
+                  const isEditing = editingFieldId === field.id
+                  return (
+                    <div key={field.id} className="flex items-center gap-2 min-h-11 px-3 py-1.5 rounded-xl border border-terracotta/40 bg-surface text-sm font-medium">
+                      {isEditing ? (
+                        <div className="flex items-center gap-1 flex-1 min-w-0">
+                          <input
+                            className="input !min-h-8 !py-1 !px-2 text-xs flex-1 min-w-0"
+                            value={editingLabelValue}
+                            onChange={(e) => setEditingLabelValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') { e.preventDefault(); saveEditField(field.id, true) }
+                              if (e.key === 'Escape') setEditingFieldId(null)
+                            }}
+                          />
+                          <button type="button" aria-label="Valider" onClick={() => saveEditField(field.id, true)} className="w-8 h-8 rounded-lg grid place-items-center text-green-700 hover:bg-cream cursor-pointer shrink-0">
+                            <Check size={14} />
+                          </button>
+                          <button type="button" aria-label="Annuler" onClick={() => setEditingFieldId(null)} className="w-8 h-8 rounded-lg grid place-items-center text-muted hover:bg-cream cursor-pointer shrink-0">
+                            <X size={14} />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="truncate flex-1">{field.label}</span>
+                          <button type="button" aria-label={`Modifier ${field.label}`} onClick={() => startEditField(field)} className="w-8 h-8 rounded-lg grid place-items-center text-muted hover:text-terracotta hover:bg-cream cursor-pointer shrink-0">
+                            <Pencil size={13} />
+                          </button>
+                          <button type="button" aria-label={`Supprimer ${field.label}`} onClick={() => setExtraFields((curr) => curr.filter((i) => i.id !== field.id))} className="w-8 h-8 rounded-lg grid place-items-center text-muted hover:text-red-600 hover:bg-cream cursor-pointer shrink-0">
+                            <Trash2 size={13} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
               <div className="flex flex-col sm:flex-row gap-2 pt-1">
                 <input

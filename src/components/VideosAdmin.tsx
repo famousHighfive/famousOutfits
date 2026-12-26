@@ -5,6 +5,7 @@ import { deleteVideoAdmin, fetchAllVideosAdmin, saveVideoAdmin, toggleVideoPubli
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
 import ConfirmModal from './ConfirmModal'
+import UploadLoader from './UploadLoader'
 
 function makeAutoSlug(title: string): string {
   const base = title
@@ -32,14 +33,15 @@ function VideoForm({
   const [url, setUrl] = useState(video?.url ?? '')
   const [published, setPublished] = useState(video?.published ?? true)
   const [busy, setBusy] = useState(false)
+  const [uploadingMedia, setUploadingMedia] = useState(false)
   const [error, setError] = useState('')
 
   const uploadFile = async (file?: File) => {
     if (!file) return
-    setBusy(true); setError('')
+    setUploadingMedia(true); setError('')
     try { setUrl(await uploadOutfitVideo(file)) }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Upload impossible.') }
-    finally { setBusy(false) }
+    finally { setUploadingMedia(false) }
   }
 
   const save = async (event: FormEvent) => {
@@ -84,6 +86,9 @@ function VideoForm({
         <textarea className="input mt-1 min-h-24" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Expliquez en quelques mots ce que montre ce tuto…" />
       </label>
 
+      {uploadingMedia ? (
+        <UploadLoader label="Téléversement de la vidéo en cours…" />
+      ) : (
       <div className="bg-cream rounded-2xl p-4 space-y-3">
         <label className="block text-sm font-semibold">
           Lien vidéo (YouTube, TikTok, Instagram) ou fichier uploadé
@@ -92,8 +97,8 @@ function VideoForm({
         <div className="flex flex-wrap items-center gap-3">
           <label className="btn btn-outline text-sm cursor-pointer">
             <Upload size={15} />
-            {busy ? 'Envoi vidéo…' : 'Téléverser une vidéo (max 20 Mo)'}
-            <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" disabled={busy} onChange={(e) => { void uploadFile(e.target.files?.[0]); e.target.value = '' }} />
+            Téléverser une vidéo (max 20 Mo)
+            <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" disabled={busy || uploadingMedia} onChange={(e) => { void uploadFile(e.target.files?.[0]); e.target.value = '' }} />
           </label>
           {previewUrl && !isDirectVideoUrl(previewUrl) && (
             <a className="inline-flex items-center gap-1.5 text-xs font-semibold text-terracotta underline underline-offset-4" href={previewUrl} target="_blank" rel="noopener noreferrer">
@@ -105,6 +110,7 @@ function VideoForm({
           <video src={previewUrl} controls playsInline className="w-full max-h-56 rounded-xl bg-black" />
         )}
       </div>
+      )}
 
       <label className="flex items-center gap-3 min-h-11 text-sm font-semibold cursor-pointer">
         <input type="checkbox" className="w-5 h-5 accent-terracotta" checked={published} onChange={(e) => setPublished(e.target.checked)} />
@@ -112,8 +118,8 @@ function VideoForm({
       </label>
 
       {error && <p className="text-sm text-terracotta" role="alert">{error}</p>}
-      <button className="btn btn-primary w-full" type="submit" disabled={busy}>
-        {busy ? 'Enregistrement…' : 'Enregistrer la vidéo'}
+      <button className="btn btn-primary w-full" type="submit" disabled={busy || uploadingMedia}>
+        {uploadingMedia ? 'Envoi média en cours…' : busy ? 'Enregistrement…' : 'Enregistrer la vidéo'}
       </button>
     </form>
   )

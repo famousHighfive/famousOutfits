@@ -30,7 +30,7 @@ export default function ContactModal({ onClose }: { onClose: () => void }) {
       href: `tel:${phoneDigits}`,
       icon: Phone,
       external: false,
-      accent: 'bg-ink text-ivory',
+      accent: 'bg-[#1F1921] text-white',
     },
     hasWhatsapp && {
       label: 'WhatsApp',
@@ -79,62 +79,62 @@ export default function ContactModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[110] h-dvh w-screen bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+        className="fixed inset-0 z-[120] h-dvh w-full bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 box-border"
         onClick={onClose}
         role="dialog"
         aria-modal="true"
         aria-label="Prendre rendez-vous avec Mechide"
       >
         <div
-          className="w-full max-w-md max-h-[88dvh] overflow-y-auto bg-ivory border border-line rounded-[28px] p-6 shadow-2xl space-y-5 animate-fade-up"
+          className="w-full max-w-md mx-auto max-h-[85dvh] overflow-y-auto bg-ivory border border-line rounded-[28px] p-5 sm:p-6 shadow-2xl space-y-5"
           onClick={(event) => event.stopPropagation()}
         >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="chip bg-cream text-terracotta">Prendre rendez-vous</p>
-            <h2 className="font-display text-3xl font-bold mt-2">Parlons de votre tenue</h2>
-            <p className="text-xs text-muted mt-1">Choisissez le canal qui vous arrange le mieux.</p>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="chip bg-cream text-terracotta">Prendre rendez-vous</p>
+              <h2 className="font-display text-3xl font-bold mt-2">Parlons de votre tenue</h2>
+              <p className="text-xs text-muted mt-1">Choisissez le canal qui vous arrange le mieux.</p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fermer"
+              className="w-11 h-11 rounded-full grid place-items-center hover:bg-cream cursor-pointer shrink-0 border border-line"
+            >
+              <X size={20} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="w-11 h-11 rounded-full grid place-items-center hover:bg-cream cursor-pointer shrink-0"
-          >
-            <X size={20} />
-          </button>
-        </div>
 
-        {links.length === 0 ? (
-          <p className="text-sm text-muted bg-cream p-4 rounded-2xl">
-            Les coordonnées de contact seront ajoutées très bientôt dans l’espace administratrice.
-          </p>
-        ) : (
-          <div className="grid gap-2.5">
-            {links.map((item) => {
-              const Icon = item.icon
-              return (
-                <a
-                  key={item.label}
-                  href={item.href}
-                  target={item.external ? '_blank' : undefined}
-                  rel={item.external ? 'noopener noreferrer' : undefined}
-                  className="flex items-center gap-3.5 p-3 rounded-2xl bg-surface border border-line hover:border-terracotta transition min-h-14"
-                >
-                  <span className={`w-11 h-11 rounded-full grid place-items-center shrink-0 ${item.accent}`}>
-                    <Icon size={19} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-bold text-sm text-ink">{item.label}</p>
-                    <p className="text-xs text-muted truncate">{item.sub}</p>
-                  </div>
-                </a>
-              )
-            })}
-          </div>
-        )}
+          {links.length === 0 ? (
+            <p className="text-sm text-muted bg-cream p-4 rounded-2xl">
+              Les coordonnées de contact seront ajoutées très bientôt.
+            </p>
+          ) : (
+            <div className="grid gap-2.5">
+              {links.map((item) => {
+                const Icon = item.icon
+                return (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    target={item.external ? '_blank' : undefined}
+                    rel={item.external ? 'noopener noreferrer' : undefined}
+                    className="flex items-center gap-3.5 p-3 rounded-2xl bg-surface border border-line hover:border-terracotta transition min-h-14"
+                  >
+                    <span className={`w-11 h-11 rounded-full grid place-items-center shrink-0 ${item.accent}`}>
+                      <Icon size={19} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-sm text-ink">{item.label}</p>
+                      <p className="text-xs text-muted truncate">{item.sub}</p>
+                    </div>
+                  </a>
+                )
+              })}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
     </ModalPortal>
   )
 }

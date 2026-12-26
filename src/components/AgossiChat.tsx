@@ -162,7 +162,6 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
       if (event.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKey)
-    inputRef.current?.focus()
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
@@ -274,14 +273,14 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
   return (
     <ModalPortal>
       <div
-        className="fixed inset-0 z-[110] h-dvh w-screen bg-black/50 backdrop-blur-xs flex items-end sm:justify-end p-0 sm:p-5"
+        className="fixed inset-0 z-[120] h-dvh w-full bg-black/55 backdrop-blur-xs flex items-center justify-center sm:items-end sm:justify-end p-3 sm:p-5 box-border"
         onClick={onClose}
         role="dialog"
         aria-modal="true"
         aria-label="Discuter avec Agossi, l’assistante de Mechide"
       >
         <div
-          className="w-full sm:w-[400px] h-[min(86dvh,620px)] bg-surface border border-line rounded-t-[28px] sm:rounded-[28px] shadow-2xl flex flex-col overflow-hidden animate-fade-up"
+          className="w-full max-w-[420px] mx-auto sm:mx-0 h-[min(82dvh,600px)] max-h-[82dvh] bg-surface border border-line rounded-[28px] shadow-2xl flex flex-col overflow-hidden"
           onClick={(event) => event.stopPropagation()}
         >
         <header className="surface-contrast px-4 py-3.5 flex items-center gap-3 shrink-0">
@@ -306,7 +305,7 @@ export default function AgossiChatDrawer({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={onClose}
             aria-label="Fermer le chat Agossi"
-            className="w-11 h-11 rounded-full grid place-items-center hover:bg-white/15 transition cursor-pointer"
+            className="w-11 h-11 rounded-full grid place-items-center bg-white/15 hover:bg-white/25 transition cursor-pointer shrink-0"
           >
             <X size={20} />
           </button>

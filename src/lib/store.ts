@@ -120,9 +120,6 @@ export interface Settings {
   assistantRestrictions: string
 }
 
-export const DEFAULT_SOCIAL_JOURNEY =
-  'Participation à la danse du 1er août 2022 au défilé de l’Indépendance en tant qu’Agodji (événement national).\nResponsable des orphelins pendant son cursus scolaire au sein de son établissement.'
-
 export const EMPTY_SETTINGS: Settings = {
   phone: '',
   whatsapp: '',

@@ -3,7 +3,6 @@ import { useState } from 'react'
 import ContactModal from '../components/ContactModal'
 import { useSettings } from '../components/SettingsContext'
 import { usePageMeta } from '../lib/meta'
-import { DEFAULT_SOCIAL_JOURNEY } from '../lib/store'
 import { theme } from '../theme'
 
 export default function About() {
@@ -13,10 +12,12 @@ export default function About() {
   const { settings } = useSettings()
   const [contactOpen, setContactOpen] = useState(false)
 
-  const proText =
-    settings.proJourney.trim() ||
-    'Étudiante styliste modéliste en pleine formation, elle met sa créativité et sa rigueur au service de chaque cliente pour concevoir des tenues uniques (robes, hauts, bomba, agavo, ensembles et accessoires).'
-  const socialText = settings.socialJourney.trim() || DEFAULT_SOCIAL_JOURNEY
+  const proText = settings.proJourney.trim()
+  const socialText = settings.socialJourney.trim()
+  const socialLines = socialText
+    .split('\n')
+    .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+    .filter(Boolean)
 
   return (
     <div className="animate-fade-up">
@@ -60,12 +61,12 @@ export default function About() {
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-terracotta">À propos</p>
         <h2 className="font-display text-4xl sm:text-5xl font-semibold">La passion de créer pour vous</h2>
         <p className="text-muted text-base sm:text-lg leading-relaxed whitespace-pre-wrap">
-          {settings.about ||
-            'Étudiante styliste en pleine formation, je mets ma passion à votre service. Je vous confectionne de magnifiques modèles selon vos envies et vos mesures, que vous soyez près de moi ou à distance.'}
+          {settings.about || 'Présentation bientôt disponible.'}
         </p>
       </section>
 
       {/* Deux blocs séparés par une ligne */}
+      {(proText || socialLines.length > 0) && (
       <section className="max-w-5xl mx-auto px-4 sm:px-6 pb-12">
         <div className="card p-6 sm:p-10 grid md:grid-cols-[1fr_auto_1fr] gap-8 items-start">
           {/* Parcours professionnel */}
@@ -75,7 +76,7 @@ export default function About() {
             </span>
             <h2 className="font-display text-3xl sm:text-4xl font-bold">Parcours professionnel</h2>
             <p className="text-sm sm:text-base text-muted leading-relaxed whitespace-pre-wrap">
-              {proText}
+              {proText || 'À compléter depuis les réglages.'}
             </p>
           </div>
 
@@ -88,18 +89,18 @@ export default function About() {
               <Heart size={22} />
             </span>
             <h2 className="font-display text-3xl sm:text-4xl font-bold">Expériences sociales</h2>
-            <ul className="space-y-3 text-sm sm:text-base text-muted leading-relaxed">
-              {socialText
-                .split('\n')
-                .map((line) => line.replace(/^[-•*]\s*/, '').trim())
-                .filter(Boolean)
-                .map((line, index) => (
+            {socialLines.length > 0 ? (
+              <ul className="space-y-3 text-sm sm:text-base text-muted leading-relaxed">
+                {socialLines.map((line, index) => (
                   <li key={index} className="flex gap-2.5 items-start">
                     <span className="w-2 h-2 rounded-full bg-terracotta mt-2 shrink-0" aria-hidden="true" />
                     <span>{line}</span>
                   </li>
                 ))}
-            </ul>
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">À compléter depuis les réglages.</p>
+            )}
           </div>
         </div>
 
@@ -119,6 +120,7 @@ export default function About() {
           </button>
         </div>
       </section>
+      )}
 
       {contactOpen && <ContactModal onClose={() => setContactOpen(false)} />}
     </div>

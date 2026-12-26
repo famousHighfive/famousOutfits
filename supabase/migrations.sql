@@ -45,15 +45,7 @@ create table if not exists public.categories (
   created_at timestamptz not null default now()
 );
 
-insert into public.categories (nom, ordre)
-values
-  ('Robes', 1),
-  ('Hauts', 2),
-  ('Jupes', 3),
-  ('Ensembles', 4),
-  ('Sacs & accessoires', 5),
-  ('Boubous', 6)
-on conflict (nom) do nothing;
+-- Aucune donnée de catégorie pré-insérée : l’administratrice crée ses propres catégories.
 
 -- -----------------------------------------------------------------------------
 -- 3. Collection (tenues & variantes de tissu / motif, max 5 images)
@@ -131,13 +123,34 @@ create table if not exists public.creations (
   created_at timestamptz not null default now()
 );
 
--- Compatibilité si la table existait déjà avec l'ancienne contrainte
-alter table public.creations drop constraint if exists creations_accord_obligatoire;
+-- Suppression sécurisée d'anciennes contraintes sur creations (évite les erreurs "violates constraint")
+do $$
+declare
+  c record;
+begin
+  for c in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.creations'::regclass
+      and contype = 'c'
+      and conname not in ('creations_titre_check', 'creations_photos_check')
+  loop
+    execute format('alter table public.creations drop constraint if exists %I', c.conname);
+  end loop;
+end $$;
+
+alter table public.creations alter column tissu drop not null;
 alter table public.creations alter column tissu set default '';
+alter table public.creations alter column description set default '';
+alter table public.creations alter column photo_path drop not null;
+alter table public.creations alter column photo_path set default '';
+alter table public.creations alter column date_accord drop not null;
 alter table public.creations add column if not exists photos jsonb not null default '[]'::jsonb;
 alter table public.creations add column if not exists video_url text not null default '';
 alter table public.creations add column if not exists client_promo text not null default '';
 alter table public.creations add column if not exists client_note text not null default '';
+alter table public.creations add constraint creations_video_url_check
+  check (video_url = '' or video_url ~* '^https?://');
 
 create index if not exists idx_creations_publie_date
   on public.creations (publie, date_creation desc);
@@ -593,80 +606,6 @@ create policy "realisations_storage_admin_delete" on storage.objects
   using (bucket_id = 'realisation-photos' and public.is_admin());
 
 -- -----------------------------------------------------------------------------
--- 12. Formats de mesures par défaut (configuration métier)
+-- 12. Formats de mesures
+-- Aucune donnée hardcodée : l’administratrice crée ses propres formats dans /admin.
 -- -----------------------------------------------------------------------------
-insert into public.measurement_formats (id, name, garment, fields, custom)
-values
-  (
-    '00000000-0000-0000-0000-000000000001',
-    'Haut / Top / Chemise',
-    'haut',
-    '[
-      {"id":"encolure","label":"Encolure","hint":"Tour du cou, à la base du cou.","zone":"haut"},
-      {"id":"carrure_devant","label":"Carrure devant","hint":"D’une épaule à l’autre, devant.","zone":"haut"},
-      {"id":"carrure_dos","label":"Carrure dos","hint":"D’une épaule à l’autre, dans le dos.","zone":"haut"},
-      {"id":"poitrine","label":"Poitrine","hint":"Au plus fort, sans serrer.","zone":"haut"},
-      {"id":"sous_poitrine","label":"Sous-poitrine","hint":"Juste sous la poitrine.","zone":"haut"},
-      {"id":"taille","label":"Tour de taille","hint":"Au creux de la taille.","zone":"haut"},
-      {"id":"longueur_epaule","label":"Longueur d’épaule","hint":"De l’encolure à l’épaule.","zone":"haut"},
-      {"id":"longueur_manche","label":"Longueur de manche","hint":"De l’épaule au poignet.","zone":"haut"},
-      {"id":"tour_bras","label":"Tour de bras","hint":"Au plus fort du bras.","zone":"haut"},
-      {"id":"poignet","label":"Poignet","hint":"Tour du poignet.","zone":"haut"},
-      {"id":"longueur_haut","label":"Longueur du haut","hint":"De l’épaule à la taille / au bas souhaité.","zone":"haut"}
-    ]'::jsonb,
-    false
-  ),
-  (
-    '00000000-0000-0000-0000-000000000002',
-    'Robe / Bomba',
-    'robe',
-    '[
-      {"id":"encolure","label":"Encolure","hint":"Tour du cou, à la base du cou.","zone":"haut"},
-      {"id":"carrure_devant","label":"Carrure devant","hint":"D’une épaule à l’autre, devant.","zone":"haut"},
-      {"id":"carrure_dos","label":"Carrure dos","hint":"D’une épaule à l’autre, dans le dos.","zone":"haut"},
-      {"id":"poitrine","label":"Poitrine","hint":"Au plus fort, sans serrer.","zone":"haut"},
-      {"id":"sous_poitrine","label":"Sous-poitrine","hint":"Juste sous la poitrine.","zone":"haut"},
-      {"id":"taille","label":"Tour de taille","hint":"Au creux de la taille.","zone":"haut"},
-      {"id":"longueur_epaule","label":"Longueur d’épaule","hint":"De l’encolure à l’épaule.","zone":"haut"},
-      {"id":"longueur_manche","label":"Longueur de manche","hint":"De l’épaule au poignet.","zone":"haut"},
-      {"id":"tour_bras","label":"Tour de bras","hint":"Au plus fort du bras.","zone":"haut"},
-      {"id":"poignet","label":"Poignet","hint":"Tour du poignet.","zone":"haut"},
-      {"id":"longueur_haut","label":"Longueur du haut","hint":"De l’épaule à la taille / au bas souhaité.","zone":"haut"},
-      {"id":"hanches","label":"Hanches","hint":"Au plus fort des hanches.","zone":"bas"},
-      {"id":"taille_genou","label":"Taille-genou","hint":"Hauteur de la taille au genou.","zone":"bas"},
-      {"id":"taille_sol","label":"Taille-sol","hint":"Hauteur de la taille au sol.","zone":"bas"},
-      {"id":"tour_cuisse","label":"Tour de cuisse","hint":"Au plus fort de la cuisse.","zone":"bas"},
-      {"id":"entrejambe","label":"Entrejambe","hint":"De l’entrejambe à la cheville.","zone":"bas"},
-      {"id":"longueur_voulue","label":"Longueur voulue","hint":"Longueur finale souhaitée du vêtement.","zone":"bas"}
-    ]'::jsonb,
-    false
-  ),
-  (
-    '00000000-0000-0000-0000-000000000003',
-    'Jupe',
-    'jupe',
-    '[
-      {"id":"taille","label":"Tour de taille","hint":"Au creux de la taille.","zone":"haut"},
-      {"id":"hanches","label":"Hanches","hint":"Au plus fort des hanches.","zone":"bas"},
-      {"id":"taille_genou","label":"Taille-genou","hint":"Hauteur de la taille au genou.","zone":"bas"},
-      {"id":"taille_sol","label":"Taille-sol","hint":"Hauteur de la taille au sol.","zone":"bas"},
-      {"id":"longueur_voulue","label":"Longueur voulue","hint":"Longueur finale souhaitée du vêtement.","zone":"bas"}
-    ]'::jsonb,
-    false
-  ),
-  (
-    '00000000-0000-0000-0000-000000000004',
-    'Pantalon / Agavo',
-    'pantalon',
-    '[
-      {"id":"taille","label":"Tour de taille","hint":"Au creux de la taille.","zone":"haut"},
-      {"id":"hanches","label":"Hanches","hint":"Au plus fort des hanches.","zone":"bas"},
-      {"id":"taille_genou","label":"Taille-genou","hint":"Hauteur de la taille au genou.","zone":"bas"},
-      {"id":"taille_sol","label":"Taille-sol","hint":"Hauteur de la taille au sol.","zone":"bas"},
-      {"id":"tour_cuisse","label":"Tour de cuisse","hint":"Au plus fort de la cuisse.","zone":"bas"},
-      {"id":"entrejambe","label":"Entrejambe","hint":"De l’entrejambe à la cheville.","zone":"bas"},
-      {"id":"longueur_voulue","label":"Longueur voulue","hint":"Longueur finale souhaitée du vêtement.","zone":"bas"}
-    ]'::jsonb,
-    false
-  )
-on conflict (id) do nothing;

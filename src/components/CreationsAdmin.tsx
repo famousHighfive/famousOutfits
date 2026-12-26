@@ -12,6 +12,7 @@ import {
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
 import ConfirmModal from './ConfirmModal'
+import UploadLoader from './UploadLoader'
 
 const MAX_PHOTOS = 5
 
@@ -37,6 +38,7 @@ function CreationForm({
   const [photoLink, setPhotoLink] = useState('')
   const [removedUrls, setRemovedUrls] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [uploadingMedia, setUploadingMedia] = useState(false)
   const [error, setError] = useState('')
 
   const remaining = MAX_PHOTOS - photos.length
@@ -45,7 +47,7 @@ function CreationForm({
     if (!files?.length) return
     if (remaining <= 0) { setError(`Maximum ${MAX_PHOTOS} photos par post.`); return }
     const slice = Array.from(files).slice(0, remaining)
-    setBusy(true); setError('')
+    setUploadingMedia(true); setError('')
     try {
       const additions: CreationPhoto[] = []
       for (const file of slice) {
@@ -55,7 +57,7 @@ function CreationForm({
       setPhotos((curr) => [...curr, ...additions])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Upload impossible.')
-    } finally { setBusy(false) }
+    } finally { setUploadingMedia(false) }
   }
 
   const addPhotoByLink = () => {
@@ -69,21 +71,24 @@ function CreationForm({
 
   const uploadVideo = async (file?: File) => {
     if (!file) return
-    setBusy(true); setError('')
+    setUploadingMedia(true); setError('')
     try {
       const url = await uploadPublicVideo(file, 'realisation-photos')
       if (videoUrl) setRemovedUrls((curr) => [...curr, videoUrl])
       setVideoUrl(url)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Vidéo non téléversée.')
-    } finally { setBusy(false) }
+    } finally { setUploadingMedia(false) }
   }
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
     if (!title.trim()) { setError('Donnez un titre à cette réalisation.'); return }
-    if (photos.length === 0) { setError('Ajoutez au moins une photo du modèle (upload ou lien).'); return }
     const cleanVideo = videoUrl.trim()
+    if (photos.length === 0 && !cleanVideo) {
+      setError('Ajoutez au moins une photo ou une vidéo pour cette réalisation.')
+      return
+    }
     if (cleanVideo && !safeExternalUrl(cleanVideo)) {
       setError('Le lien vidéo doit commencer par https:// ou http://.')
       return
@@ -122,68 +127,94 @@ function CreationForm({
         <button type="button" className="btn btn-outline text-sm shrink-0" onClick={onCancel}><X size={15} />Annuler</button>
       </div>
 
-      {/* Bloc photos mis en avant tout en haut */}
-      <div className="bg-cream rounded-2xl p-4 space-y-3 border border-terracotta/20">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h4 className="font-semibold flex items-center gap-2">
-              <ImagePlus size={18} className="text-terracotta" />
-              Photos du modèle ({photos.length}/{MAX_PHOTOS})
-            </h4>
-            <p className="text-xs text-muted mt-0.5">Téléversez ou collez jusqu’à {MAX_PHOTOS} photos glissables comme sur Instagram.</p>
+      {/* Bloc médias (photos OU vidéo) mis en avant tout en haut */}
+      {uploadingMedia ? (
+        <UploadLoader label="Téléversement des médias en cours…" />
+      ) : (
+      <div className="bg-cream rounded-2xl p-4 space-y-4 border border-terracotta/20">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="font-semibold flex items-center gap-2">
+                <ImagePlus size={18} className="text-terracotta" />
+                Photos du modèle ({photos.length}/{MAX_PHOTOS}) — optionnel si vidéo
+              </h4>
+              <p className="text-xs text-muted mt-0.5">Ajoutez jusqu’à {MAX_PHOTOS} photos glissables comme sur Instagram.</p>
+            </div>
+            <label className={`btn btn-primary !px-3.5 text-xs shrink-0 ${remaining <= 0 || busy ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
+              <Upload size={14} />Ajouter des photos ({remaining} max)
+              <input type="file" accept="image/*" multiple className="sr-only" disabled={remaining <= 0 || busy} onChange={(e) => { void uploadPhotos(e.target.files); e.target.value = '' }} />
+            </label>
           </div>
-          <label className={`btn btn-primary !px-3.5 text-xs shrink-0 ${remaining <= 0 || busy ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}>
-            <Upload size={14} />{busy ? 'Envoi…' : `Ajouter des photos (${remaining} max)`}
-            <input type="file" accept="image/*" multiple className="sr-only" disabled={remaining <= 0 || busy} onChange={(e) => { void uploadPhotos(e.target.files); e.target.value = '' }} />
-          </label>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              className="input !min-h-11 text-sm"
+              type="url"
+              value={photoLink}
+              onChange={(e) => setPhotoLink(e.target.value)}
+              placeholder="Ou coller le lien d’une photo (https://...)"
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addPhotoByLink() } }}
+            />
+            <button type="button" className="btn btn-outline !min-h-11 text-xs shrink-0" disabled={remaining <= 0} onClick={addPhotoByLink}>
+              <Link2 size={14} />Ajouter le lien
+            </button>
+          </div>
+
+          {photos.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+              {photos.map((photo, index) => (
+                <div key={index} className="relative rounded-2xl overflow-hidden bg-surface border border-line group">
+                  <img src={photo.url} alt={`Photo ${index + 1}`} className="w-full aspect-square object-cover" />
+                  <span className="absolute top-1.5 left-1.5 chip bg-black/65 text-white !text-[10px] !px-2 !py-0.5">
+                    {index + 1}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Retirer la photo ${index + 1}`}
+                    onClick={() => { setRemovedUrls((u) => [...u, photo.url]); setPhotos((curr) => curr.filter((_, i) => i !== index)) }}
+                    className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-black/70 text-white grid place-items-center cursor-pointer hover:bg-red-600 transition"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                  <input
+                    className="w-full px-2 py-1.5 text-[11px] bg-surface border-t border-line focus:outline-none"
+                    value={photo.label}
+                    onChange={(e) => setPhotos((curr) => curr.map((p, i) => i === index ? { ...p, label: e.target.value } : p))}
+                    placeholder="Légende (opt.)"
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-4 rounded-2xl border border-dashed border-line bg-surface/60 text-center text-xs text-muted flex flex-col items-center gap-1.5">
+              <ImagePlus size={20} className="text-terracotta" />
+              <span>Aucune photo (facultatif si vous ajoutez une vidéo ci-dessous).</span>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            className="input !min-h-11 text-sm"
-            type="url"
-            value={photoLink}
-            onChange={(e) => setPhotoLink(e.target.value)}
-            placeholder="Ou coller le lien d’une photo (https://...)"
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addPhotoByLink() } }}
-          />
-          <button type="button" className="btn btn-outline !min-h-11 text-xs shrink-0" disabled={remaining <= 0} onClick={addPhotoByLink}>
-            <Link2 size={14} />Ajouter le lien
-          </button>
+        {/* Vidéo optionnelle dans le même bloc médias */}
+        <div className="border-t border-line/80 pt-3 space-y-2.5">
+          <h4 className="font-semibold text-sm flex items-center gap-2"><Play size={16} className="text-terracotta" />Vidéo du modèle (optionnel si photo)</h4>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input className="input !min-h-11 text-sm" type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Lien YouTube, TikTok, Instagram…" />
+            <label className="btn btn-outline !min-h-11 text-xs cursor-pointer shrink-0">
+              <Upload size={14} />Téléverser
+              <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" disabled={busy} onChange={(e) => { void uploadVideo(e.target.files?.[0]); e.target.value = '' }} />
+            </label>
+          </div>
+          {videoUrl && (
+            <div className="flex items-center justify-between gap-2 bg-surface p-2.5 rounded-xl border border-line">
+              <span className="text-xs text-muted truncate">{isDirectVideoUrl(videoUrl) ? 'Vidéo prête' : videoUrl}</span>
+              <button type="button" className="text-xs font-semibold text-terracotta cursor-pointer shrink-0" onClick={() => { setRemovedUrls((u) => [...u, videoUrl]); setVideoUrl('') }}>
+                Retirer
+              </button>
+            </div>
+          )}
         </div>
-
-        {photos.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
-            {photos.map((photo, index) => (
-              <div key={index} className="relative rounded-2xl overflow-hidden bg-surface border border-line group">
-                <img src={photo.url} alt={`Photo ${index + 1}`} className="w-full aspect-square object-cover" />
-                <span className="absolute top-1.5 left-1.5 chip bg-black/65 text-white !text-[10px] !px-2 !py-0.5">
-                  {index + 1}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Retirer la photo ${index + 1}`}
-                  onClick={() => { setRemovedUrls((u) => [...u, photo.url]); setPhotos((curr) => curr.filter((_, i) => i !== index)) }}
-                  className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-black/70 text-white grid place-items-center cursor-pointer hover:bg-red-600 transition"
-                >
-                  <Trash2 size={14} />
-                </button>
-                <input
-                  className="w-full px-2 py-1.5 text-[11px] bg-surface border-t border-line focus:outline-none"
-                  value={photo.label}
-                  onChange={(e) => setPhotos((curr) => curr.map((p, i) => i === index ? { ...p, label: e.target.value } : p))}
-                  placeholder="Légende (opt.)"
-                />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="p-5 rounded-2xl border border-dashed border-line bg-surface/60 text-center text-xs text-muted flex flex-col items-center gap-1.5">
-            <ImagePlus size={22} className="text-terracotta" />
-            <span>Ajoutez ici les photos du modèle porté par la cliente (1 à {MAX_PHOTOS} photos).</span>
-          </div>
-        )}
       </div>
+      )}
 
       <div className="grid sm:grid-cols-2 gap-3">
         <label className="text-sm font-semibold">
@@ -223,34 +254,14 @@ function CreationForm({
         </label>
       </div>
 
-      {/* Vidéo optionnelle */}
-      <div className="border-t border-line pt-4 space-y-3">
-        <h4 className="font-semibold flex items-center gap-2"><Play size={16} className="text-terracotta" />Vidéo (optionnel)</h4>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input className="input text-sm" type="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Lien YouTube, TikTok, Instagram…" />
-          <label className="btn btn-outline text-sm cursor-pointer shrink-0">
-            <Upload size={15} />Téléverser
-            <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" disabled={busy} onChange={(e) => { void uploadVideo(e.target.files?.[0]); e.target.value = '' }} />
-          </label>
-        </div>
-        {videoUrl && (
-          <div className="flex items-center justify-between gap-2 bg-cream p-3 rounded-2xl">
-            <span className="text-xs text-muted truncate">{isDirectVideoUrl(videoUrl) ? 'Vidéo uploadée' : videoUrl}</span>
-            <button type="button" className="text-xs font-semibold text-terracotta cursor-pointer shrink-0" onClick={() => { setRemovedUrls((u) => [...u, videoUrl]); setVideoUrl('') }}>
-              Retirer
-            </button>
-          </div>
-        )}
-      </div>
-
       <label className="flex items-center gap-3 min-h-11 text-sm font-semibold cursor-pointer">
         <input type="checkbox" className="w-5 h-5 accent-terracotta" checked={published} onChange={(e) => setPublished(e.target.checked)} />
         Publier dans mes réalisations
       </label>
 
       {error && <p className="text-sm text-terracotta" role="alert">{error}</p>}
-      <button className="btn btn-primary w-full" type="submit" disabled={busy}>
-        {busy ? 'Enregistrement…' : 'Enregistrer la réalisation'}
+      <button className="btn btn-primary w-full" type="submit" disabled={busy || uploadingMedia}>
+        {uploadingMedia ? 'Envoi média en cours…' : busy ? 'Enregistrement…' : 'Enregistrer la réalisation'}
       </button>
     </form>
   )
