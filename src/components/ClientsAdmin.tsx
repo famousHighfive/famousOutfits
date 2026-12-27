@@ -11,6 +11,7 @@ import {
   type ClientRecord,
 } from '../lib/store'
 import AdminHelpGuide from './AdminHelpGuide'
+import BulkActionBar from './BulkActionBar'
 import ConfirmModal from './ConfirmModal'
 import { useToast } from './ToastProvider'
 
@@ -328,6 +329,9 @@ export default function ClientsAdmin() {
   const [editing, setEditing] = useState<string | 'new' | null>(null)
   const [pendingDelete, setPendingDelete] = useState<ClientRecord | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
 
   const reload = async () => {
     try {
@@ -378,6 +382,36 @@ export default function ClientsAdmin() {
     const values = Object.fromEntries(client.measurements.map((m) => [m.id, m.value]))
     downloadFormatImage(client.name, `${client.sexe} · ${client.contact || 'Carnet FamousOutfits'}`, fields, values)
     toast.success('Fiche téléchargée en image.')
+  }
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleAllFiltered = () => {
+    const visibleIds = filtered.map((c) => c.id)
+    const allIn = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id))
+    setSelectedIds(allIn ? new Set() : new Set(visibleIds))
+  }
+
+  const runBulkDelete = async () => {
+    const targets = clients.filter((c) => selectedIds.has(c.id))
+    setBulkBusy(true)
+    try {
+      await Promise.all(targets.map((c) => deleteClientAdmin(c.id)))
+      recordAudit('client_deleted', 'client', `${targets.length} fiches supprimées`)
+      toast.success(`${targets.length} fiche(s) cliente(s) supprimée(s).`)
+      setSelectedIds(new Set())
+      setConfirmBulkDelete(false)
+      await reload()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Suppression impossible.')
+    } finally { setBulkBusy(false) }
   }
 
   return (
@@ -432,10 +466,32 @@ export default function ClientsAdmin() {
           )}
         </div>
       ) : (
-        <div className={view === 'grid' ? 'grid sm:grid-cols-2 gap-3.5' : 'grid gap-2.5'}>
-          {filtered.map((client) => (
-            <article key={client.id} className={view === 'list' ? 'card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3' : 'card p-4 space-y-3'}>
+        <div className="space-y-3">
+          <BulkActionBar
+            totalCount={filtered.length}
+            selectedCount={selectedIds.size}
+            onToggleAll={toggleAllFiltered}
+            onClear={() => setSelectedIds(new Set())}
+          >
+            <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs text-terracotta" onClick={() => setConfirmBulkDelete(true)}>
+              <Trash2 size={13} />Supprimer
+            </button>
+          </BulkActionBar>
+          <div className={view === 'grid' ? 'grid sm:grid-cols-2 gap-3.5' : 'grid gap-2.5'}>
+          {filtered.map((client) => {
+            const isSelected = selectedIds.has(client.id)
+            return (
+            <article key={client.id} className={`${view === 'list' ? 'card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3' : 'card p-4 space-y-3'} ${isSelected ? 'border-terracotta ring-1 ring-terracotta/30' : ''}`}>
               <div className="flex items-start gap-3 min-w-0">
+                <label className="pt-2.5 shrink-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4 accent-terracotta"
+                    checked={isSelected}
+                    onChange={() => toggleSelect(client.id)}
+                    aria-label={`Sélectionner ${client.name}`}
+                  />
+                </label>
                 <span className="w-11 h-11 rounded-2xl bg-cream text-terracotta grid place-items-center shrink-0">
                   <UserRound size={20} />
                 </span>
@@ -480,8 +536,21 @@ export default function ClientsAdmin() {
                 </button>
               </div>
             </article>
-          ))}
+            )
+          })}
+          </div>
         </div>
+      )}
+
+      {confirmBulkDelete && (
+        <ConfirmModal
+          title={`Supprimer ${selectedIds.size} fiche(s) cliente(s) ?`}
+          message="Toutes les fiches sélectionnées et leurs mesures seront définitivement supprimées."
+          confirmLabel="Supprimer tout"
+          busy={bulkBusy}
+          onCancel={() => setConfirmBulkDelete(false)}
+          onConfirm={() => void runBulkDelete()}
+        />
       )}
 
       {pendingDelete && (

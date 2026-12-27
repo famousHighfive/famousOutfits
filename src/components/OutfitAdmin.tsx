@@ -18,6 +18,7 @@ import {
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
 import AdminHelpGuide from './AdminHelpGuide'
+import BulkActionBar from './BulkActionBar'
 import ConfirmModal from './ConfirmModal'
 import { useToast } from './ToastProvider'
 import UploadLoader from './UploadLoader'
@@ -456,7 +457,53 @@ export default function OutfitAdmin() {
   const [editing, setEditing] = useState<string | 'new' | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Outfit | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
   const [error, setError] = useState('')
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleAllOutfits = () => {
+    setSelectedIds((prev) =>
+      prev.size === outfits.length ? new Set() : new Set(outfits.map((o) => o.id)),
+    )
+  }
+
+  const runBulkPublish = async (published: boolean) => {
+    const targets = outfits.filter((o) => selectedIds.has(o.id))
+    if (targets.length === 0) return
+    setBulkBusy(true)
+    try {
+      await Promise.all(targets.map((o) => toggleOutfitPublishedAdmin(o.id, published)))
+      toast.success(`${targets.length} tenue(s) ${published ? 'publiée(s)' : 'masquée(s)'}.`)
+      setSelectedIds(new Set())
+      await reload()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Action impossible.')
+    } finally { setBulkBusy(false) }
+  }
+
+  const runBulkDelete = async () => {
+    const targets = outfits.filter((o) => selectedIds.has(o.id))
+    setBulkBusy(true)
+    try {
+      await Promise.all(targets.map((o) => deleteOutfitAdmin(o)))
+      toast.success(`${targets.length} tenue(s) supprimée(s).`)
+      setSelectedIds(new Set())
+      setConfirmBulkDelete(false)
+      await reload()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Suppression impossible.')
+    } finally { setBulkBusy(false) }
+  }
 
   const reload = async () => {
     setError('')
@@ -530,10 +577,34 @@ export default function OutfitAdmin() {
       {outfits.length === 0 ? (
         <div className="card p-6 text-center text-muted text-sm">Aucune tenue ajoutée pour le moment.</div>
       ) : (
-        <div data-tour="outfit-list" className="grid gap-3">
-          {outfits.map((outfit, index) => (
-            <article key={outfit.id} className="card p-4 space-y-3">
+        <div className="space-y-3">
+          <BulkActionBar
+            totalCount={outfits.length}
+            selectedCount={selectedIds.size}
+            onToggleAll={toggleAllOutfits}
+            onClear={() => setSelectedIds(new Set())}
+          >
+            <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs" onClick={() => void runBulkPublish(true)}>Publier</button>
+            <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs" onClick={() => void runBulkPublish(false)}>Masquer</button>
+            <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs text-terracotta" onClick={() => setConfirmBulkDelete(true)}>
+              <Trash2 size={13} />Supprimer
+            </button>
+          </BulkActionBar>
+          <div data-tour="outfit-list" className="grid gap-3">
+          {outfits.map((outfit, index) => {
+            const isSelected = selectedIds.has(outfit.id)
+            return (
+            <article key={outfit.id} className={`card p-4 space-y-3 transition ${isSelected ? 'border-terracotta ring-1 ring-terracotta/30' : ''}`}>
               <div className="flex gap-3">
+                <label className="pt-1 shrink-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4 accent-terracotta"
+                    checked={isSelected}
+                    onChange={() => toggleSelect(outfit.id)}
+                    aria-label={`Sélectionner ${outfit.name}`}
+                  />
+                </label>
                 <img src={outfit.coverPhoto || outfit.variants[0]?.photo} alt="" className="w-20 h-20 rounded-xl object-cover bg-cream shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
@@ -565,8 +636,21 @@ export default function OutfitAdmin() {
                 </button>
               </div>
             </article>
-          ))}
+            )
+          })}
+          </div>
         </div>
+      )}
+
+      {confirmBulkDelete && (
+        <ConfirmModal
+          title={`Supprimer ${selectedIds.size} tenue(s) ?`}
+          message="Toutes les tenues sélectionnées et leurs images seront définitivement supprimées."
+          confirmLabel="Supprimer tout"
+          busy={bulkBusy}
+          onCancel={() => setConfirmBulkDelete(false)}
+          onConfirm={() => void runBulkDelete()}
+        />
       )}
 
       {pendingDelete && (

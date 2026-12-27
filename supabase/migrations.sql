@@ -799,7 +799,8 @@ create policy "audit_logs_admin_read" on public.audit_logs
   for select to authenticated
   using (public.is_admin());
 
-revoke insert, update, delete on public.audit_logs from anon, authenticated;
+revoke all on public.audit_logs from anon, authenticated;
+grant select on public.audit_logs to authenticated;
 
 create or replace function public.log_audit_event(
   p_action text,

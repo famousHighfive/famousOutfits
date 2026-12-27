@@ -18,6 +18,7 @@ import {
 } from '../lib/store'
 import { waLink } from '../theme'
 import AdminHelpGuide from './AdminHelpGuide'
+import BulkActionBar from './BulkActionBar'
 import ConfirmModal from './ConfirmModal'
 import ModalPortal from './ModalPortal'
 import { useSettings } from './SettingsContext'
@@ -78,6 +79,9 @@ export default function TicketsAdmin({
   const [busy, setBusy] = useState(false)
   const [statusFilter, setStatusFilter] = useState<'all' | 'rempli' | 'cree' | 'verifie'>('all')
   const [showAllTickets, setShowAllTickets] = useState(false)
+  const [selectedTicketIds, setSelectedTicketIds] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
 
   const reload = async () => {
     try {
@@ -114,6 +118,54 @@ export default function TicketsAdmin({
   const filteredTickets =
     statusFilter === 'all' ? tickets : tickets.filter((t) => t.status === statusFilter)
   const visibleTickets = showAllTickets ? filteredTickets : filteredTickets.slice(0, 5)
+
+  const toggleSelectTicket = (id: string) => {
+    setSelectedTicketIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleAllVisibleTickets = () => {
+    const visibleIds = visibleTickets.map((t) => t.id)
+    const allIn = visibleIds.length > 0 && visibleIds.every((id) => selectedTicketIds.has(id))
+    setSelectedTicketIds(allIn ? new Set() : new Set(visibleIds))
+  }
+
+  const runBulkVerifyTickets = async () => {
+    const targets = tickets.filter((t) => selectedTicketIds.has(t.id) && t.status === 'rempli')
+    if (targets.length === 0) {
+      toast.info('Aucun ticket « Reçu » dans la sélection.')
+      return
+    }
+    setBulkBusy(true)
+    try {
+      await Promise.all(targets.map((t) => setTicketStatusAdmin(t.id, 'verifie')))
+      recordAudit('ticket_verified', 'ticket', `${targets.length} tickets vérifiés`)
+      toast.success(`${targets.length} ticket(s) marqué(s) vérifié(s).`)
+      setSelectedTicketIds(new Set())
+      await reload()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Action impossible.')
+    } finally { setBulkBusy(false) }
+  }
+
+  const runBulkDeleteTickets = async () => {
+    const targets = tickets.filter((t) => selectedTicketIds.has(t.id))
+    setBulkBusy(true)
+    try {
+      await Promise.all(targets.map((t) => deleteTicketAdmin(t.id)))
+      recordAudit('ticket_deleted', 'ticket', `${targets.length} tickets supprimés`)
+      toast.success(`${targets.length} ticket(s) supprimé(s).`)
+      setSelectedTicketIds(new Set())
+      setConfirmBulkDelete(false)
+      await reload()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Suppression impossible.')
+    } finally { setBulkBusy(false) }
+  }
 
   const applyFormat = (id: string) => {
     setFormatId(id)
@@ -545,6 +597,19 @@ export default function TicketsAdmin({
           </div>
         ) : (
           <div className="space-y-4">
+            <BulkActionBar
+              totalCount={visibleTickets.length}
+              selectedCount={selectedTicketIds.size}
+              onToggleAll={toggleAllVisibleTickets}
+              onClear={() => setSelectedTicketIds(new Set())}
+            >
+              <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs" onClick={() => void runBulkVerifyTickets()}>
+                <Check size={13} />Marquer vérifié
+              </button>
+              <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs text-terracotta" onClick={() => setConfirmBulkDelete(true)}>
+                <Trash2 size={13} />Supprimer
+              </button>
+            </BulkActionBar>
             {visibleTickets.map((ticket) => {
               const status = STATUS[ticket.status]
               const StatusIcon = status.icon
@@ -552,15 +617,27 @@ export default function TicketsAdmin({
               const realMap = realDrafts[ticket.id] ?? {}
               const msg = buildMessage(ticket.client, link, ticket.fields)
               const isNewReturn = ticket.status === 'rempli'
+              const isSelected = selectedTicketIds.has(ticket.id)
               return (
-                <article key={ticket.id} className={`card p-5 space-y-3 ${isNewReturn ? 'border-blue-300 ring-1 ring-blue-200' : ''}`}>
+                <article key={ticket.id} className={`card p-5 space-y-3 ${isSelected ? 'border-terracotta ring-1 ring-terracotta/30' : isNewReturn ? 'border-blue-300 ring-1 ring-blue-200' : ''}`}>
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h4 className="font-display text-2xl font-bold">{ticket.client}</h4>
-                      <p className="text-xs text-muted">{ticket.contact} · {ticket.sexe} · {ticket.fields.length} mesures</p>
-                      <p className="text-[11px] text-muted mt-0.5">
-                        Créé le {formatLocalDate(ticket.createdAt)} · expire le {formatLocalDate(ticket.expiresAt)}
-                      </p>
+                    <div className="flex items-start gap-3">
+                      <label className="pt-1.5 shrink-0 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 accent-terracotta"
+                          checked={isSelected}
+                          onChange={() => toggleSelectTicket(ticket.id)}
+                          aria-label={`Sélectionner le ticket de ${ticket.client}`}
+                        />
+                      </label>
+                      <div>
+                        <h4 className="font-display text-2xl font-bold">{ticket.client}</h4>
+                        <p className="text-xs text-muted">{ticket.contact} · {ticket.sexe} · {ticket.fields.length} mesures</p>
+                        <p className="text-[11px] text-muted mt-0.5">
+                          Créé le {formatLocalDate(ticket.createdAt)} · expire le {formatLocalDate(ticket.expiresAt)}
+                        </p>
+                      </div>
                     </div>
                     <span className={`chip shrink-0 ${status.className}`}><StatusIcon size={13} />{status.label}</span>
                   </div>
@@ -759,6 +836,17 @@ export default function TicketsAdmin({
               .catch((c) => toast.error(c instanceof Error ? c.message : 'Création impossible.'))
               .finally(() => setConverting(false))
           }}
+        />
+      )}
+
+      {confirmBulkDelete && (
+        <ConfirmModal
+          title={`Supprimer ${selectedTicketIds.size} ticket(s) ?`}
+          message="Toutes les fiches de mesures sélectionnées seront définitivement supprimées."
+          confirmLabel="Supprimer tout"
+          busy={bulkBusy}
+          onCancel={() => setConfirmBulkDelete(false)}
+          onConfirm={() => void runBulkDeleteTickets()}
         />
       )}
 
