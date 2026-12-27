@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect } from 'react'
-import { Route, Routes, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import { Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import Layout from './components/Layout'
+import { trackVisit } from './lib/store'
 import Home from './pages/Home'
 
 const Collection = lazy(() => import('./pages/Collection'))
@@ -12,11 +13,71 @@ const VideoDetail = lazy(() => import('./pages/Videos').then((m) => ({ default: 
 const About = lazy(() => import('./pages/About'))
 const Measure = lazy(() => import('./pages/Measure'))
 const Admin = lazy(() => import('./pages/Admin'))
+const SuperAdmin = lazy(() => import('./pages/SuperAdmin'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
-function ScrollToTop() {
+const SCROLL_PREFIX = 'fo_scroll:'
+const LIST_PATHS = new Set(['/collection', '/realisations', '/videos'])
+
+function ScrollAndTracking() {
   const { pathname } = useLocation()
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  const navType = useNavigationType()
+  const prevPathRef = useRef<string | null>(null)
+
+  // Sauvegarder la position de scroll de la page liste courante en continu
+  useEffect(() => {
+    if (!LIST_PATHS.has(pathname)) return
+    let raf = 0
+    const onScroll = () => {
+      if (raf) return
+      raf = window.requestAnimationFrame(() => {
+        raf = 0
+        try {
+          sessionStorage.setItem(SCROLL_PREFIX + pathname, String(window.scrollY))
+        } catch { /* ignore */ }
+      })
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (raf) window.cancelAnimationFrame(raf)
+    }
+  }, [pathname])
+
+  // Restaurer la position quand on revient sur une liste (retour navigateur ou lien Retour), sinon remonter en haut
+  useEffect(() => {
+    trackVisit(pathname)
+
+    const prevPath = prevPathRef.current
+    prevPathRef.current = pathname
+
+    const comingFromDetail =
+      prevPath !== null &&
+      LIST_PATHS.has(pathname) &&
+      prevPath.startsWith(pathname + '/')
+
+    if (LIST_PATHS.has(pathname) && (navType === 'POP' || comingFromDetail)) {
+      let savedY = 0
+      try {
+        savedY = Number(sessionStorage.getItem(SCROLL_PREFIX + pathname) ?? '0')
+      } catch {
+        savedY = 0
+      }
+      if (Number.isFinite(savedY) && savedY > 0) {
+        // Attendre que les cartes/données asynchrones soient rendues avant de scroller
+        const attempts = [60, 220, 480]
+        const timers = attempts.map((delay) =>
+          window.setTimeout(() => {
+            window.scrollTo({ top: savedY, behavior: 'auto' })
+          }, delay),
+        )
+        return () => timers.forEach((t) => window.clearTimeout(t))
+      }
+    }
+
+    window.scrollTo(0, 0)
+  }, [pathname, navType])
+
   return null
 }
 
@@ -31,7 +92,7 @@ function PageLoader() {
 export default function App() {
   return (
     <>
-      <ScrollToTop />
+      <ScrollAndTracking />
       <Layout>
         <Suspense fallback={<PageLoader />}>
           <Routes>
@@ -45,6 +106,7 @@ export default function App() {
             <Route path="/a-propos" element={<About />} />
             <Route path="/mesure/:token" element={<Measure />} />
             <Route path="/admin" element={<Admin />} />
+            <Route path="/super-admin" element={<SuperAdmin />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

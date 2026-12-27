@@ -11,8 +11,16 @@ import {
 } from '../lib/store'
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
+import AdminHelpGuide from './AdminHelpGuide'
 import ConfirmModal from './ConfirmModal'
+import { useToast } from './ToastProvider'
 import UploadLoader from './UploadLoader'
+
+const CREATIONS_HELP = [
+  { title: 'Ajouter les médias', text: 'Cliquez sur Nouvelle pour téléverser jusqu’à 5 photos du modèle porté par la cliente, ou une vidéo.', target: '[data-tour="creation-add"]' },
+  { title: 'Valoriser la cliente', text: 'Les champs promo activité et petit mot sont optionnels et s’affichent sur la fiche publique.' },
+  { title: 'Publier en un clic', text: 'Gérez la visibilité ou modifiez chaque réalisation depuis la liste ci-dessous.', target: '[data-tour="creation-list"]' },
+]
 
 const MAX_PHOTOS = 5
 
@@ -268,6 +276,7 @@ function CreationForm({
 }
 
 export default function CreationsAdmin() {
+  const toast = useToast()
   const [creations, setCreations] = useState<Creation[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
@@ -293,12 +302,18 @@ export default function CreationsAdmin() {
 
   return (
     <section className="space-y-4">
+      <AdminHelpGuide
+        storageKey="realisations"
+        heading="Comment publier une réalisation cliente ?"
+        steps={CREATIONS_HELP}
+      />
+
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-3xl font-bold">Mes réalisations</h2>
           <p className="text-sm text-muted mt-1">Postez vos créations portées par vos clientes (jusqu’à 5 photos glissables).</p>
         </div>
-        <button type="button" className="btn btn-primary !px-3.5 text-sm shrink-0" onClick={() => setEditing('new')}>
+        <button data-tour="creation-add" type="button" className="btn btn-primary !px-3.5 text-sm shrink-0" onClick={() => setEditing('new')}>
           <Plus size={16} />Nouvelle
         </button>
       </div>
@@ -308,7 +323,7 @@ export default function CreationsAdmin() {
       {creations.length === 0 ? (
         <div className="card p-6 text-center text-muted text-sm">Aucune réalisation ajoutée pour le moment.</div>
       ) : (
-        <div className="grid gap-3">
+        <div data-tour="creation-list" className="grid gap-3">
           {creations.map((creation) => (
             <article key={creation.id} className="card p-4 space-y-3">
               <div className="flex gap-3">
@@ -334,7 +349,7 @@ export default function CreationsAdmin() {
                 <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => setEditing(creation.id)}>
                   <Pencil size={14} />Modifier
                 </button>
-                <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => void saveCreationAdmin({ ...creation, published: !creation.published }).then(reload)}>
+                <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => void saveCreationAdmin({ ...creation, published: !creation.published }).then(() => { toast.success(creation.published ? 'Réalisation masquée.' : 'Réalisation publiée.'); return reload() })}>
                   {creation.published ? 'Masquer' : 'Publier'}
                 </button>
                 <button
@@ -360,8 +375,8 @@ export default function CreationsAdmin() {
           onConfirm={() => {
             setDeleting(true)
             void deleteCreationAdmin(pendingDelete)
-              .then(() => { setPendingDelete(null); return reload() })
-              .catch((c) => setError(c instanceof Error ? c.message : 'Suppression impossible.'))
+              .then(() => { toast.success(`« ${pendingDelete.title} » supprimée.`); setPendingDelete(null); return reload() })
+              .catch((c) => { const msg = c instanceof Error ? c.message : 'Suppression impossible.'; setError(msg); toast.error(msg) })
               .finally(() => setDeleting(false))
           }}
         />
