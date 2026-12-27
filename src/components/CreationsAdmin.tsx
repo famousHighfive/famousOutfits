@@ -12,6 +12,7 @@ import {
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
 import AdminHelpGuide from './AdminHelpGuide'
+import BulkActionBar from './BulkActionBar'
 import ConfirmModal from './ConfirmModal'
 import { useToast } from './ToastProvider'
 import UploadLoader from './UploadLoader'
@@ -282,7 +283,53 @@ export default function CreationsAdmin() {
   const [editing, setEditing] = useState<string | 'new' | null>(null)
   const [pendingDelete, setPendingDelete] = useState<Creation | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
   const [error, setError] = useState('')
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleAllCreations = () => {
+    setSelectedIds((prev) =>
+      prev.size === creations.length ? new Set() : new Set(creations.map((c) => c.id)),
+    )
+  }
+
+  const runBulkPublish = async (published: boolean) => {
+    const targets = creations.filter((c) => selectedIds.has(c.id))
+    if (targets.length === 0) return
+    setBulkBusy(true)
+    try {
+      await Promise.all(targets.map((c) => saveCreationAdmin({ ...c, published })))
+      toast.success(`${targets.length} réalisation(s) ${published ? 'publiée(s)' : 'masquée(s)'}.`)
+      setSelectedIds(new Set())
+      await reload()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Action impossible.')
+    } finally { setBulkBusy(false) }
+  }
+
+  const runBulkDelete = async () => {
+    const targets = creations.filter((c) => selectedIds.has(c.id))
+    setBulkBusy(true)
+    try {
+      await Promise.all(targets.map((c) => deleteCreationAdmin(c)))
+      toast.success(`${targets.length} réalisation(s) supprimée(s).`)
+      setSelectedIds(new Set())
+      setConfirmBulkDelete(false)
+      await reload()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Suppression impossible.')
+    } finally { setBulkBusy(false) }
+  }
 
   const reload = async () => {
     setError('')
@@ -323,10 +370,34 @@ export default function CreationsAdmin() {
       {creations.length === 0 ? (
         <div className="card p-6 text-center text-muted text-sm">Aucune réalisation ajoutée pour le moment.</div>
       ) : (
-        <div data-tour="creation-list" className="grid gap-3">
-          {creations.map((creation) => (
-            <article key={creation.id} className="card p-4 space-y-3">
+        <div className="space-y-3">
+          <BulkActionBar
+            totalCount={creations.length}
+            selectedCount={selectedIds.size}
+            onToggleAll={toggleAllCreations}
+            onClear={() => setSelectedIds(new Set())}
+          >
+            <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs" onClick={() => void runBulkPublish(true)}>Publier</button>
+            <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs" onClick={() => void runBulkPublish(false)}>Masquer</button>
+            <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs text-terracotta" onClick={() => setConfirmBulkDelete(true)}>
+              <Trash2 size={13} />Supprimer
+            </button>
+          </BulkActionBar>
+          <div data-tour="creation-list" className="grid gap-3">
+          {creations.map((creation) => {
+            const isSelected = selectedIds.has(creation.id)
+            return (
+            <article key={creation.id} className={`card p-4 space-y-3 transition ${isSelected ? 'border-terracotta ring-1 ring-terracotta/30' : ''}`}>
               <div className="flex gap-3">
+                <label className="pt-1 shrink-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4 accent-terracotta"
+                    checked={isSelected}
+                    onChange={() => toggleSelect(creation.id)}
+                    aria-label={`Sélectionner ${creation.title}`}
+                  />
+                </label>
                 {creation.photos[0]?.url ? (
                   <img src={creation.photos[0].url} alt="" className="w-20 h-20 rounded-xl object-cover bg-cream shrink-0" />
                 ) : (
@@ -361,8 +432,21 @@ export default function CreationsAdmin() {
                 </button>
               </div>
             </article>
-          ))}
+            )
+          })}
+          </div>
         </div>
+      )}
+
+      {confirmBulkDelete && (
+        <ConfirmModal
+          title={`Supprimer ${selectedIds.size} réalisation(s) ?`}
+          message="Toutes les réalisations sélectionnées et leurs médias seront définitivement retirés."
+          confirmLabel="Supprimer tout"
+          busy={bulkBusy}
+          onCancel={() => setConfirmBulkDelete(false)}
+          onConfirm={() => void runBulkDelete()}
+        />
       )}
 
       {pendingDelete && (

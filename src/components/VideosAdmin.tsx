@@ -5,6 +5,7 @@ import { deleteVideoAdmin, fetchAllVideosAdmin, saveVideoAdmin, toggleVideoPubli
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
 import AdminHelpGuide from './AdminHelpGuide'
+import BulkActionBar from './BulkActionBar'
 import ConfirmModal from './ConfirmModal'
 import { useToast } from './ToastProvider'
 import UploadLoader from './UploadLoader'
@@ -143,7 +144,53 @@ export default function VideosAdmin() {
   const [editing, setEditing] = useState<string | 'new' | null>(null)
   const [pendingDelete, setPendingDelete] = useState<VideoItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
   const [error, setError] = useState('')
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleAllVideos = () => {
+    setSelectedIds((prev) =>
+      prev.size === videos.length ? new Set() : new Set(videos.map((v) => v.id)),
+    )
+  }
+
+  const runBulkPublish = async (published: boolean) => {
+    const targets = videos.filter((v) => selectedIds.has(v.id))
+    if (targets.length === 0) return
+    setBulkBusy(true)
+    try {
+      await Promise.all(targets.map((v) => toggleVideoPublishedAdmin(v.id, published)))
+      toast.success(`${targets.length} vidéo(s) ${published ? 'publiée(s)' : 'masquée(s)'}.`)
+      setSelectedIds(new Set())
+      await reload()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Action impossible.')
+    } finally { setBulkBusy(false) }
+  }
+
+  const runBulkDelete = async () => {
+    const targets = videos.filter((v) => selectedIds.has(v.id))
+    setBulkBusy(true)
+    try {
+      await Promise.all(targets.map((v) => deleteVideoAdmin(v)))
+      toast.success(`${targets.length} vidéo(s) supprimée(s).`)
+      setSelectedIds(new Set())
+      setConfirmBulkDelete(false)
+      await reload()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Suppression impossible.')
+    } finally { setBulkBusy(false) }
+  }
 
   const reload = async () => {
     setError('')
@@ -206,10 +253,34 @@ export default function VideosAdmin() {
       {videos.length === 0 ? (
         <div className="card p-6 text-center text-muted text-sm">Aucune vidéo ajoutée pour le moment.</div>
       ) : (
-        <div data-tour="video-list" className="grid gap-3">
-          {videos.map((video, index) => (
-            <article key={video.id} className="card p-4 space-y-3">
+        <div className="space-y-3">
+          <BulkActionBar
+            totalCount={videos.length}
+            selectedCount={selectedIds.size}
+            onToggleAll={toggleAllVideos}
+            onClear={() => setSelectedIds(new Set())}
+          >
+            <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs" onClick={() => void runBulkPublish(true)}>Publier</button>
+            <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs" onClick={() => void runBulkPublish(false)}>Masquer</button>
+            <button type="button" disabled={bulkBusy} className="btn btn-outline !min-h-8 !px-3 text-xs text-terracotta" onClick={() => setConfirmBulkDelete(true)}>
+              <Trash2 size={13} />Supprimer
+            </button>
+          </BulkActionBar>
+          <div data-tour="video-list" className="grid gap-3">
+          {videos.map((video, index) => {
+            const isSelected = selectedIds.has(video.id)
+            return (
+            <article key={video.id} className={`card p-4 space-y-3 transition ${isSelected ? 'border-terracotta ring-1 ring-terracotta/30' : ''}`}>
               <div className="flex gap-3 items-center">
+                <label className="shrink-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="w-4 h-4 accent-terracotta"
+                    checked={isSelected}
+                    onChange={() => toggleSelect(video.id)}
+                    aria-label={`Sélectionner ${video.title}`}
+                  />
+                </label>
                 <span className="w-12 h-12 rounded-full surface-contrast grid place-items-center shrink-0">
                   <Play size={19} fill="currentColor" />
                 </span>
@@ -245,8 +316,21 @@ export default function VideosAdmin() {
                 </button>
               </div>
             </article>
-          ))}
+            )
+          })}
+          </div>
         </div>
+      )}
+
+      {confirmBulkDelete && (
+        <ConfirmModal
+          title={`Supprimer ${selectedIds.size} vidéo(s) ?`}
+          message="Toutes les vidéos sélectionnées seront définitivement retirées."
+          confirmLabel="Supprimer tout"
+          busy={bulkBusy}
+          onCancel={() => setConfirmBulkDelete(false)}
+          onConfirm={() => void runBulkDelete()}
+        />
       )}
 
       {pendingDelete && (
