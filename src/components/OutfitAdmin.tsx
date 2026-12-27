@@ -17,8 +17,16 @@ import {
 } from '../lib/store'
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
+import AdminHelpGuide from './AdminHelpGuide'
 import ConfirmModal from './ConfirmModal'
+import { useToast } from './ToastProvider'
 import UploadLoader from './UploadLoader'
+
+const COLLECTION_HELP = [
+  { title: 'Ajouter une tenue', text: 'Cliquez sur Nouvelle tenue pour téléverser jusqu’à 5 photos libellées et une vidéo optionnelle.', target: '[data-tour="outfit-add"]' },
+  { title: 'Gérer les catégories', text: 'Choisissez une catégorie existante ou créez-en une nouvelle directement ici.', target: '[data-tour="outfit-cats"]' },
+  { title: 'Publier et ordonner', text: 'Utilisez les flèches Monter/Descendre pour placer vos tenues favorites en premier.', target: '[data-tour="outfit-list"]' },
+]
 
 const MAX_PHOTOS = 5
 
@@ -440,6 +448,7 @@ function OutfitForm({
 }
 
 export default function OutfitAdmin() {
+  const toast = useToast()
   const [outfits, setOutfits] = useState<Outfit[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [showCats, setShowCats] = useState(false)
@@ -493,16 +502,22 @@ export default function OutfitAdmin() {
 
   return (
     <section className="space-y-4">
+      <AdminHelpGuide
+        storageKey="collection"
+        heading="Comment gérer votre collection ?"
+        steps={COLLECTION_HELP}
+      />
+
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-3xl font-bold">Ma collection</h2>
           <p className="text-sm text-muted mt-1">Ajoutez vos tenues avec jusqu’à 5 photos libellées et une vidéo optionnelle.</p>
         </div>
         <div className="flex gap-2">
-          <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => setShowCats((s) => !s)}>
+          <button data-tour="outfit-cats" type="button" className="btn btn-outline !px-3 text-xs" onClick={() => setShowCats((s) => !s)}>
             <Tag size={14} />Catégories
           </button>
-          <button type="button" className="btn btn-primary !px-3.5 text-sm" onClick={() => setEditing('new')}>
+          <button data-tour="outfit-add" type="button" className="btn btn-primary !px-3.5 text-sm" onClick={() => setEditing('new')}>
             <Plus size={16} />Nouvelle tenue
           </button>
         </div>
@@ -515,7 +530,7 @@ export default function OutfitAdmin() {
       {outfits.length === 0 ? (
         <div className="card p-6 text-center text-muted text-sm">Aucune tenue ajoutée pour le moment.</div>
       ) : (
-        <div className="grid gap-3">
+        <div data-tour="outfit-list" className="grid gap-3">
           {outfits.map((outfit, index) => (
             <article key={outfit.id} className="card p-4 space-y-3">
               <div className="flex gap-3">
@@ -536,7 +551,7 @@ export default function OutfitAdmin() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => setEditing(outfit.id)}>Modifier</button>
-                <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => void toggleOutfitPublishedAdmin(outfit.id, !outfit.published).then(reload)}>
+                <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => void toggleOutfitPublishedAdmin(outfit.id, !outfit.published).then(() => { toast.success(outfit.published ? 'Tenue masquée.' : 'Tenue publiée.'); return reload() })}>
                   {outfit.published ? 'Masquer' : 'Publier'}
                 </button>
                 <button type="button" className="btn btn-outline !px-2.5 text-xs" disabled={index === 0} aria-label="Monter" onClick={() => void swapOrder(index, -1)}><ArrowUp size={14} /></button>
@@ -564,8 +579,8 @@ export default function OutfitAdmin() {
           onConfirm={() => {
             setDeleting(true)
             void deleteOutfitAdmin(pendingDelete)
-              .then(() => { setPendingDelete(null); return reload() })
-              .catch((c) => setError(c instanceof Error ? c.message : 'Suppression impossible.'))
+              .then(() => { toast.success(`« ${pendingDelete.name} » supprimée.`); setPendingDelete(null); return reload() })
+              .catch((c) => { const msg = c instanceof Error ? c.message : 'Suppression impossible.'; setError(msg); toast.error(msg) })
               .finally(() => setDeleting(false))
           }}
         />

@@ -77,6 +77,49 @@ export interface VideoItem {
 
 export type TicketStatus = 'cree' | 'rempli' | 'verifie'
 
+export interface ClientMeasureEntry {
+  id: string
+  label: string
+  value: string
+}
+
+export interface ClientRecord {
+  id: string
+  name: string
+  contact: string
+  sexe: string
+  notes: string
+  measurements: ClientMeasureEntry[]
+  createdAt: string
+  updatedAt: string
+}
+
+export type AdminRole = 'admin' | 'super_admin'
+
+export interface SuperAdminStats {
+  totalVisits: number
+  todayVisits: number
+  weekVisits: number
+  mobileVisits: number
+  desktopVisits: number
+  daily: Array<{ day: string; count: number }>
+  topPages: Array<{ path: string; count: number }>
+  counts: {
+    categories: number
+    outfitsTotal: number
+    outfitsPublished: number
+    creationsTotal: number
+    creationsPublished: number
+    videosTotal: number
+    videosPublished: number
+    formats: number
+    clients: number
+    ticketsPending: number
+    ticketsReceived: number
+    ticketsVerified: number
+  }
+}
+
 export interface Ticket {
   id: string
   token: string
@@ -483,23 +526,37 @@ export function saveDraft(token: string, values: Record<string, string>) {
 // -----------------------------------------------------------------------------
 // Auth Admin
 // -----------------------------------------------------------------------------
-export async function checkIsAdmin(): Promise<boolean> {
-  if (!supabase) return false
+export async function getAdminRole(): Promise<AdminRole | null> {
+  if (!supabase) return null
   const { data: sessionData } = await supabase.auth.getSession()
-  if (!sessionData.session) return false
-  const { data, error } = await supabase.rpc('is_admin')
-  return !error && data === true
+  if (!sessionData.session) return null
+  const { data, error } = await supabase
+    .from('admins')
+    .select('role')
+    .eq('user_id', sessionData.session.user.id)
+    .maybeSingle()
+  if (!error && data && (data.role === 'super_admin' || data.role === 'admin')) {
+    return data.role as AdminRole
+  }
+  // Repli si la colonne role n'a pas encore été ajoutée via SQL
+  const { data: ok } = await supabase.rpc('is_admin')
+  return ok === true ? 'admin' : null
 }
 
-export async function signInAdmin(email: string, password: string): Promise<void> {
+export async function checkIsAdmin(): Promise<boolean> {
+  return (await getAdminRole()) !== null
+}
+
+export async function signInAdmin(email: string, password: string): Promise<AdminRole> {
   const client = requireSupabase()
   const { error } = await client.auth.signInWithPassword({ email: email.trim(), password })
   if (error) throw new Error('Identifiants invalides.')
-  const ok = await checkIsAdmin()
-  if (!ok) {
+  const role = await getAdminRole()
+  if (!role) {
     await client.auth.signOut()
-    throw new Error('Ce compte n’est pas autorisé à administrer FamousOutfits.')
+    throw new Error('Ce compte n’est pas autorisé à accéder à cet espace.')
   }
+  return role
 }
 
 export async function signOutAdmin(): Promise<void> {
@@ -519,6 +576,19 @@ export async function addCategoryAdmin(name: string, order: number): Promise<Cat
   if (error) throw new Error(error.message)
   clearPublicCache('categories')
   return { id: data.id as string, name: data.nom as string, order: data.ordre as number }
+}
+
+export async function renameCategoryAdmin(id: string, oldName: string, newName: string): Promise<void> {
+  const clean = newName.trim()
+  if (!clean) throw new Error('Le nom de la catégorie est requis.')
+  const client = requireSupabase()
+  const { error } = await client.from('categories').update({ nom: clean }).eq('id', id)
+  if (error) throw new Error(error.message)
+  if (oldName && oldName !== clean) {
+    await client.from('outfits').update({ categorie: clean }).eq('categorie', oldName)
+  }
+  clearPublicCache('categories')
+  clearPublicCache('outfits')
 }
 
 export async function deleteCategoryAdmin(id: string): Promise<void> {
@@ -864,6 +934,92 @@ export async function deleteTicketAdmin(ticketId: string): Promise<void> {
 }
 
 // -----------------------------------------------------------------------------
+// Admin — Carnet de clientes & mesures
+// -----------------------------------------------------------------------------
+export async function fetchClientsAdmin(): Promise<ClientRecord[]> {
+  const client = requireSupabase()
+  const { data, error } = await client
+    .from('clients')
+    .select('id, nom, contact, sexe, notes, measurements, created_at, updated_at')
+    .order('updated_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((row) => ({
+    id: row.id as string,
+    name: row.nom as string,
+    contact: (row.contact as string) ?? '',
+    sexe: (row.sexe as string) || 'Femme',
+    notes: (row.notes as string) ?? '',
+    measurements: Array.isArray(row.measurements) ? (row.measurements as ClientMeasureEntry[]) : [],
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
+  }))
+}
+
+export async function saveClientAdmin(input: {
+  id?: string
+  name: string
+  contact: string
+  sexe: string
+  notes: string
+  measurements: ClientMeasureEntry[]
+}): Promise<ClientRecord> {
+  const client = requireSupabase()
+  const payload = {
+    nom: input.name.trim(),
+    contact: input.contact.trim(),
+    sexe: input.sexe,
+    notes: input.notes.trim(),
+    measurements: input.measurements,
+    updated_at: new Date().toISOString(),
+  }
+  const query = input.id
+    ? client.from('clients').update(payload).eq('id', input.id)
+    : client.from('clients').insert(payload)
+  const { data, error } = await query
+    .select('id, nom, contact, sexe, notes, measurements, created_at, updated_at')
+    .single()
+  if (error) throw new Error(error.message)
+  return {
+    id: data.id as string,
+    name: data.nom as string,
+    contact: (data.contact as string) ?? '',
+    sexe: (data.sexe as string) || 'Femme',
+    notes: (data.notes as string) ?? '',
+    measurements: Array.isArray(data.measurements) ? (data.measurements as ClientMeasureEntry[]) : [],
+    createdAt: data.created_at as string,
+    updatedAt: data.updated_at as string,
+  }
+}
+
+export async function deleteClientAdmin(id: string): Promise<void> {
+  const client = requireSupabase()
+  const { error } = await client.from('clients').delete().eq('id', id)
+  if (error) throw new Error(error.message)
+}
+
+// -----------------------------------------------------------------------------
+// Suivi de visites (anonyme) & Stats Super Admin
+// -----------------------------------------------------------------------------
+export function trackVisit(path: string): void {
+  if (!supabase) return
+  if (path.startsWith('/admin') || path.startsWith('/super-admin') || path.startsWith('/mesure')) return
+  const key = `fo_visited:${path}`
+  try {
+    if (sessionStorage.getItem(key) === '1') return
+    sessionStorage.setItem(key, '1')
+  } catch { /* ignore */ }
+  const device = window.matchMedia('(max-width: 768px)').matches ? 'mobile' : 'desktop'
+  void supabase.rpc('track_visit', { p_path: path, p_device: device }).then(() => {}, () => {})
+}
+
+export async function fetchSuperAdminStats(): Promise<SuperAdminStats> {
+  const client = requireSupabase()
+  const { data, error } = await client.rpc('get_super_admin_stats')
+  if (error) throw new Error(error.message)
+  return data as SuperAdminStats
+}
+
+// -----------------------------------------------------------------------------
 // Admin — Réglages
 // -----------------------------------------------------------------------------
 export async function saveSettingsAdmin(settings: Settings): Promise<void> {
@@ -892,4 +1048,102 @@ export async function saveSettingsAdmin(settings: Settings): Promise<void> {
     )
   if (error) throw new Error(error.message)
   clearPublicCache('settings')
+  recordAudit('settings_updated', 'reglages', 'Réglages du site mis à jour')
+}
+
+// -----------------------------------------------------------------------------
+// Sécurité : Code PIN à 6 chiffres & Journal d’audit (lecture seule)
+// -----------------------------------------------------------------------------
+export interface PinResult {
+  ok: boolean
+  locked?: boolean
+  lockedUntil?: string | null
+  remainingAttempts?: number
+  needsSetup?: boolean
+  error?: string
+}
+
+export interface AuditLogEntry {
+  id: string
+  createdAt: string
+  actorEmail: string
+  actorRole: string
+  action: string
+  targetType: string
+  targetLabel: string
+  details: Record<string, unknown>
+}
+
+export async function getCurrentUserId(): Promise<string | null> {
+  if (!supabase) return null
+  const { data } = await supabase.auth.getSession()
+  return data.session?.user.id ?? null
+}
+
+export async function hasAdminPin(): Promise<boolean> {
+  const client = requireSupabase()
+  const { data, error } = await client.rpc('has_admin_pin')
+  if (error) throw new Error(error.message)
+  return data === true
+}
+
+export async function setAdminPin(pin: string): Promise<PinResult> {
+  const client = requireSupabase()
+  const { data, error } = await client.rpc('set_admin_pin', { p_pin: pin })
+  if (error) throw new Error(error.message)
+  return (data ?? { ok: false, error: 'Réponse invalide.' }) as PinResult
+}
+
+export async function verifyAdminPin(pin: string): Promise<PinResult> {
+  const client = requireSupabase()
+  const { data, error } = await client.rpc('verify_admin_pin', { p_pin: pin })
+  if (error) throw new Error(error.message)
+  return (data ?? { ok: false, error: 'Réponse invalide.' }) as PinResult
+}
+
+export async function changeAdminPin(oldPin: string, newPin: string): Promise<PinResult> {
+  const client = requireSupabase()
+  const { data, error } = await client.rpc('change_admin_pin', {
+    p_old_pin: oldPin,
+    p_new_pin: newPin,
+  })
+  if (error) throw new Error(error.message)
+  return (data ?? { ok: false, error: 'Réponse invalide.' }) as PinResult
+}
+
+export function recordAudit(
+  action: string,
+  targetType = '',
+  targetLabel = '',
+  details: Record<string, unknown> = {},
+): void {
+  if (!supabase) return
+  void supabase
+    .rpc('log_audit_event', {
+      p_action: action,
+      p_target_type: targetType,
+      p_target_label: targetLabel,
+      p_details: details,
+    })
+    .then(() => {}, () => {})
+}
+
+export async function fetchAuditLogs(limit = 100): Promise<AuditLogEntry[]> {
+  const client = requireSupabase()
+  const { data, error } = await client
+    .from('audit_logs')
+    .select('id, created_at, actor_email, actor_role, action, target_type, target_label, details')
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((row) => ({
+    id: row.id as string,
+    createdAt: row.created_at as string,
+    actorEmail: (row.actor_email as string) ?? '',
+    actorRole: (row.actor_role as string) ?? '',
+    action: row.action as string,
+    targetType: (row.target_type as string) ?? '',
+    targetLabel: (row.target_label as string) ?? '',
+    details: (row.details as Record<string, unknown>) ?? {},
+  }))
 }

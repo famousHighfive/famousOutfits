@@ -4,8 +4,16 @@ import { uploadOutfitVideo } from '../lib/images'
 import { deleteVideoAdmin, fetchAllVideosAdmin, saveVideoAdmin, toggleVideoPublishedAdmin, updateVideoOrderAdmin, type VideoItem } from '../lib/store'
 import { isDirectVideoUrl } from '../lib/video'
 import { safeExternalUrl } from '../theme'
+import AdminHelpGuide from './AdminHelpGuide'
 import ConfirmModal from './ConfirmModal'
+import { useToast } from './ToastProvider'
 import UploadLoader from './UploadLoader'
+
+const VIDEOS_HELP = [
+  { title: 'Ajouter une vidéo', text: 'Cliquez sur Nouvelle, saisissez un titre et collez un lien YouTube/TikTok/Instagram ou téléversez un fichier.', target: '[data-tour="video-add"]' },
+  { title: 'Changer l’ordre', text: 'Utilisez les flèches Monter et Descendre sur chaque carte pour choisir les vidéos mises en avant.', target: '[data-tour="video-list"]' },
+  { title: 'Partager facilement', text: 'Chaque vidéo publiée dispose de sa propre page avec QR code permanent téléchargeable.' },
+]
 
 function makeAutoSlug(title: string): string {
   const base = title
@@ -129,6 +137,7 @@ function VideoForm({
 }
 
 export default function VideosAdmin() {
+  const toast = useToast()
   const [videos, setVideos] = useState<VideoItem[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
@@ -176,12 +185,18 @@ export default function VideosAdmin() {
 
   return (
     <section className="space-y-4">
+      <AdminHelpGuide
+        storageKey="videos"
+        heading="Comment gérer vos vidéos & tutos ?"
+        steps={VIDEOS_HELP}
+      />
+
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-display text-3xl font-bold">Mes vidéos & tutos</h2>
           <p className="text-sm text-muted mt-1">Tutos, astuces et coulisses de l’atelier (lien ou fichier vidéo).</p>
         </div>
-        <button type="button" className="btn btn-primary !px-3.5 text-sm shrink-0" onClick={() => setEditing('new')}>
+        <button data-tour="video-add" type="button" className="btn btn-primary !px-3.5 text-sm shrink-0" onClick={() => setEditing('new')}>
           <Plus size={16} />Nouvelle
         </button>
       </div>
@@ -191,7 +206,7 @@ export default function VideosAdmin() {
       {videos.length === 0 ? (
         <div className="card p-6 text-center text-muted text-sm">Aucune vidéo ajoutée pour le moment.</div>
       ) : (
-        <div className="grid gap-3">
+        <div data-tour="video-list" className="grid gap-3">
           {videos.map((video, index) => (
             <article key={video.id} className="card p-4 space-y-3">
               <div className="flex gap-3 items-center">
@@ -212,7 +227,7 @@ export default function VideosAdmin() {
                 <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => setEditing(video.id)}>
                   <Pencil size={14} />Modifier
                 </button>
-                <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => void toggleVideoPublishedAdmin(video.id, !video.published).then(reload)}>
+                <button type="button" className="btn btn-outline !px-3 text-xs" onClick={() => void toggleVideoPublishedAdmin(video.id, !video.published).then(() => { toast.success(video.published ? 'Vidéo masquée.' : 'Vidéo publiée.'); return reload() })}>
                   {video.published ? 'Masquer' : 'Publier'}
                 </button>
                 <button type="button" className="btn btn-outline !px-2.5 text-xs" disabled={index === 0} aria-label="Monter" onClick={() => void swapOrder(index, -1)}>
@@ -244,8 +259,8 @@ export default function VideosAdmin() {
           onConfirm={() => {
             setDeleting(true)
             void deleteVideoAdmin(pendingDelete)
-              .then(() => { setPendingDelete(null); return reload() })
-              .catch((c) => setError(c instanceof Error ? c.message : 'Suppression impossible.'))
+              .then(() => { toast.success(`« ${pendingDelete.title} » supprimée.`); setPendingDelete(null); return reload() })
+              .catch((c) => { const msg = c instanceof Error ? c.message : 'Suppression impossible.'; setError(msg); toast.error(msg) })
               .finally(() => setDeleting(false))
           }}
         />

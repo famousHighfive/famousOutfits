@@ -3,6 +3,13 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatPrice } from '../lib/format'
 import { fetchAllOutfitsAdmin, type Outfit } from '../lib/store'
+import AdminHelpGuide from './AdminHelpGuide'
+
+const HELP_STEPS = [
+  { title: 'Copier la référence', text: 'Repérez le code FO-XXXXXX sur le PDF de commande envoyé par la cliente.' },
+  { title: 'Coller dans la barre', text: 'La page reste vide tant que vous ne cherchez rien. Tapez la référence ou un mot clé.', target: '[data-tour="ref-search"]' },
+  { title: 'Retrouver la tenue', text: 'La tenue correspondante s’affiche instantanément avec ses tissus, tailles et prix.', target: '[data-tour="ref-result"]' },
+]
 
 /** Outil admin pour retrouver instantanément une tenue depuis sa référence panier. */
 export default function ReferencesAdmin() {
@@ -31,6 +38,12 @@ export default function ReferencesAdmin() {
 
   return (
     <section className="space-y-5">
+      <AdminHelpGuide
+        storageKey="references"
+        heading="Comment retrouver une tenue depuis un PDF ?"
+        steps={HELP_STEPS}
+      />
+
       <div className="card p-5 bg-cream border-0 space-y-3">
         <div>
           <h2 className="font-display text-3xl font-bold">Retrouver un modèle</h2>
@@ -38,7 +51,7 @@ export default function ReferencesAdmin() {
             Collez la référence du PDF panier d’une cliente (ex. <strong>FO-7K3M9Q</strong>) ou un mot de la description pour afficher le modèle exact.
           </p>
         </div>
-        <div className="relative">
+        <div data-tour="ref-search" className="relative">
           <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
           <input
             type="search"
@@ -51,7 +64,7 @@ export default function ReferencesAdmin() {
       </div>
 
       {!q ? (
-        <div className="card p-10 text-center space-y-2 border-dashed">
+        <div data-tour="ref-result" className="card p-10 text-center space-y-2 border-dashed">
           <Search size={32} className="mx-auto text-muted/70" strokeWidth={1.5} />
           <p className="font-semibold text-sm text-ink">Aucun modèle affiché pour le moment</p>
           <p className="text-xs text-muted">Saisissez ou collez une référence ci-dessus pour faire apparaître l’article correspondant.</p>

@@ -15,13 +15,32 @@ as $$
 $$;
 
 -- -----------------------------------------------------------------------------
--- 1. Administratrice unique
+-- 1. Administratrice (admin) & Super Admin (super_admin)
 -- -----------------------------------------------------------------------------
 create table if not exists public.admins (
-  singleton boolean primary key default true check (singleton),
-  user_id uuid not null unique references auth.users(id) on delete cascade,
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null default 'admin' check (role in ('admin', 'super_admin')),
   created_at timestamptz not null default now()
 );
+
+-- Migration sûre si l'ancienne version (avec singleton) existait déjà
+alter table public.admins add column if not exists role text not null default 'admin';
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'admins' and column_name = 'singleton'
+  ) then
+    alter table public.admins drop constraint if exists admins_pkey;
+    alter table public.admins drop column if exists singleton;
+    alter table public.admins add primary key (user_id);
+  end if;
+  if not exists (
+    select 1 from pg_constraint where conname = 'admins_role_check'
+  ) then
+    alter table public.admins add constraint admins_role_check check (role in ('admin', 'super_admin'));
+  end if;
+end $$;
 
 create or replace function public.is_admin()
 returns boolean
@@ -31,7 +50,19 @@ security definer
 set search_path = public, pg_temp
 as $$
   select exists (
-    select 1 from public.admins where user_id = auth.uid()
+    select 1 from public.admins where user_id = auth.uid() and role in ('admin', 'super_admin')
+  );
+$$;
+
+create or replace function public.is_super_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select exists (
+    select 1 from public.admins where user_id = auth.uid() and role = 'super_admin'
   );
 $$;
 
@@ -301,7 +332,113 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
--- 9. Row Level Security (RLS) sur TOUTES les tables
+-- 9. Carnet de clientes & mesures libres
+-- -----------------------------------------------------------------------------
+create table if not exists public.clients (
+  id uuid primary key default gen_random_uuid(),
+  nom text not null check (char_length(btrim(nom)) > 0),
+  contact text not null default '',
+  sexe text not null default 'Femme',
+  notes text not null default '',
+  measurements jsonb not null default '[]'::jsonb check (jsonb_typeof(measurements) = 'array'),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_clients_nom on public.clients (nom);
+
+-- -----------------------------------------------------------------------------
+-- 10. Statistiques de visites anonymes (Super Admin uniquement)
+-- Aucune IP ni donnée personnelle n'est enregistrée.
+-- -----------------------------------------------------------------------------
+create table if not exists public.page_visits (
+  id bigint generated always as identity primary key,
+  path text not null check (char_length(path) <= 120),
+  device text not null default 'mobile' check (device in ('mobile', 'desktop')),
+  visited_at timestamptz not null default now()
+);
+
+create index if not exists idx_page_visits_visited_at on public.page_visits (visited_at desc);
+create index if not exists idx_page_visits_path on public.page_visits (path);
+
+create or replace function public.track_visit(p_path text, p_device text default 'mobile')
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_path text := left(coalesce(nullif(btrim(p_path), ''), '/'), 120);
+  v_device text := case when p_device = 'desktop' then 'desktop' else 'mobile' end;
+begin
+  if v_path like '/admin%' or v_path like '/super-admin%' or v_path like '/mesure%' then
+    return;
+  end if;
+  insert into public.page_visits (path, device) values (v_path, v_device);
+end;
+$$;
+
+create or replace function public.get_super_admin_stats()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_result jsonb;
+begin
+  if not public.is_super_admin() then
+    raise exception 'Accès réservé au super administrateur';
+  end if;
+
+  select jsonb_build_object(
+    'totalVisits', (select count(*) from public.page_visits),
+    'todayVisits', (select count(*) from public.page_visits where visited_at >= date_trunc('day', now())),
+    'weekVisits', (select count(*) from public.page_visits where visited_at >= now() - interval '7 days'),
+    'mobileVisits', (select count(*) from public.page_visits where device = 'mobile'),
+    'desktopVisits', (select count(*) from public.page_visits where device = 'desktop'),
+    'daily', coalesce((
+      select jsonb_agg(jsonb_build_object('day', to_char(d.day, 'DD/MM'), 'count', coalesce(v.cnt, 0)) order by d.day)
+      from generate_series(date_trunc('day', now()) - interval '6 days', date_trunc('day', now()), interval '1 day') as d(day)
+      left join (
+        select date_trunc('day', visited_at) as day, count(*) as cnt
+        from public.page_visits
+        where visited_at >= date_trunc('day', now()) - interval '6 days'
+        group by 1
+      ) v on v.day = d.day
+    ), '[]'::jsonb),
+    'topPages', coalesce((
+      select jsonb_agg(jsonb_build_object('path', t.path, 'count', t.cnt) order by t.cnt desc)
+      from (
+        select path, count(*) as cnt
+        from public.page_visits
+        group by path
+        order by cnt desc
+        limit 8
+      ) t
+    ), '[]'::jsonb),
+    'counts', jsonb_build_object(
+      'categories', (select count(*) from public.categories),
+      'outfitsTotal', (select count(*) from public.outfits),
+      'outfitsPublished', (select count(*) from public.outfits where publie = true),
+      'creationsTotal', (select count(*) from public.creations),
+      'creationsPublished', (select count(*) from public.creations where publie = true),
+      'videosTotal', (select count(*) from public.videos),
+      'videosPublished', (select count(*) from public.videos where publie = true),
+      'formats', (select count(*) from public.measurement_formats),
+      'clients', (select count(*) from public.clients),
+      'ticketsPending', (select count(*) from public.measure_tickets where statut = 'cree'),
+      'ticketsReceived', (select count(*) from public.measure_tickets where statut = 'rempli'),
+      'ticketsVerified', (select count(*) from public.measure_tickets where statut = 'verifie')
+    )
+  ) into v_result;
+
+  return v_result;
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 11. Row Level Security (RLS) sur TOUTES les tables
 -- -----------------------------------------------------------------------------
 alter table public.admins enable row level security;
 alter table public.categories enable row level security;
@@ -312,6 +449,8 @@ alter table public.videos enable row level security;
 alter table public.measurement_formats enable row level security;
 alter table public.measure_tickets enable row level security;
 alter table public.measurements enable row level security;
+alter table public.clients enable row level security;
+alter table public.page_visits enable row level security;
 alter table public.settings enable row level security;
 alter table public.assistant_rate_limits enable row level security;
 
@@ -331,6 +470,8 @@ drop policy if exists "settings_admin_all" on public.settings;
 drop policy if exists "measurement_formats_admin_all" on public.measurement_formats;
 drop policy if exists "tickets_admin_all" on public.measure_tickets;
 drop policy if exists "measurements_admin_all" on public.measurements;
+drop policy if exists "clients_admin_all" on public.clients;
+drop policy if exists "page_visits_super_admin_read" on public.page_visits;
 
 create policy "categories_public_read" on public.categories
   for select to anon, authenticated
@@ -401,12 +542,21 @@ create policy "measurements_admin_all" on public.measurements
   for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
-revoke all on public.admins, public.measurement_formats, public.measure_tickets, public.measurements, public.assistant_rate_limits from anon;
+create policy "clients_admin_all" on public.clients
+  for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+create policy "page_visits_super_admin_read" on public.page_visits
+  for select to authenticated
+  using (public.is_super_admin());
+
+revoke all on public.admins, public.measurement_formats, public.measure_tickets, public.measurements, public.clients, public.page_visits, public.assistant_rate_limits from anon;
 revoke all on public.assistant_rate_limits from authenticated;
 grant select on public.admins to authenticated;
+grant select on public.page_visits to authenticated;
 grant select on public.categories, public.outfits, public.outfit_variants, public.creations, public.videos, public.settings to anon, authenticated;
 grant insert, update, delete on public.categories, public.outfits, public.outfit_variants, public.creations, public.videos, public.settings to authenticated;
-grant select, insert, update, delete on public.measurement_formats, public.measure_tickets, public.measurements to authenticated;
+grant select, insert, update, delete on public.measurement_formats, public.measure_tickets, public.measurements, public.clients to authenticated;
 
 -- -----------------------------------------------------------------------------
 -- 10. RPC sécurisées (formulaire client privé par jeton 128 bits)
@@ -528,6 +678,15 @@ $$;
 revoke all on function public.is_admin() from public;
 grant execute on function public.is_admin() to authenticated;
 
+revoke all on function public.is_super_admin() from public;
+grant execute on function public.is_super_admin() to authenticated;
+
+revoke all on function public.track_visit(text, text) from public;
+grant execute on function public.track_visit(text, text) to anon, authenticated;
+
+revoke all on function public.get_super_admin_stats() from public;
+grant execute on function public.get_super_admin_stats() to authenticated;
+
 revoke all on function public.get_ticket(text) from public;
 grant execute on function public.get_ticket(text) to anon, authenticated;
 
@@ -613,3 +772,273 @@ create policy "realisations_storage_admin_delete" on storage.objects
 -- 12. Formats de mesures
 -- Aucune donnée hardcodée : l’administratrice crée ses propres formats dans /admin.
 -- -----------------------------------------------------------------------------
+
+-- -----------------------------------------------------------------------------
+-- 13. Journal d’audit en lecture seule (Admin & Super Admin)
+-- Aucune policy UPDATE ni DELETE : les entrées ne sont pas modifiables.
+-- -----------------------------------------------------------------------------
+create table if not exists public.audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  actor_id uuid references auth.users(id) on delete set null,
+  actor_email text not null default '',
+  actor_role text not null default '',
+  action text not null check (char_length(btrim(action)) > 0),
+  target_type text not null default '',
+  target_label text not null default '',
+  details jsonb not null default '{}'::jsonb
+);
+
+create index if not exists idx_audit_logs_created_at on public.audit_logs (created_at desc);
+create index if not exists idx_audit_logs_action on public.audit_logs (action);
+
+alter table public.audit_logs enable row level security;
+
+drop policy if exists "audit_logs_admin_read" on public.audit_logs;
+create policy "audit_logs_admin_read" on public.audit_logs
+  for select to authenticated
+  using (public.is_admin());
+
+revoke insert, update, delete on public.audit_logs from anon, authenticated;
+
+create or replace function public.log_audit_event(
+  p_action text,
+  p_target_type text default '',
+  p_target_label text default '',
+  p_details jsonb default '{}'::jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_email text := '';
+  v_role text := '';
+begin
+  if v_uid is null or not public.is_admin() then
+    raise exception 'Non autorisé';
+  end if;
+
+  select coalesce(u.email, '') into v_email from auth.users u where u.id = v_uid;
+  select coalesce(a.role, 'admin') into v_role from public.admins a where a.user_id = v_uid;
+
+  insert into public.audit_logs (actor_id, actor_email, actor_role, action, target_type, target_label, details)
+  values (
+    v_uid,
+    coalesce(v_email, ''),
+    coalesce(v_role, 'admin'),
+    left(btrim(p_action), 80),
+    left(coalesce(p_target_type, ''), 60),
+    left(coalesce(p_target_label, ''), 160),
+    coalesce(p_details, '{}'::jsonb)
+  );
+end;
+$$;
+
+grant execute on function public.log_audit_event(text, text, text, jsonb) to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- 14. Code PIN à 6 chiffres pour /admin et /super-admin (hashé bcrypt)
+-- Verrouillage automatique de 15 minutes après 3 tentatives erronées + alerte audit.
+-- -----------------------------------------------------------------------------
+create extension if not exists pgcrypto;
+
+create table if not exists public.admin_pins (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  pin_hash text not null,
+  failed_attempts integer not null default 0,
+  locked_until timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.admin_pins enable row level security;
+-- Aucune policy directe : tout passe par les RPC SECURITY DEFINER ci-dessous.
+revoke all on public.admin_pins from anon, authenticated;
+
+create or replace function public.has_admin_pin()
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if auth.uid() is null or not public.is_admin() then
+    return false;
+  end if;
+  return exists (select 1 from public.admin_pins where user_id = auth.uid());
+end;
+$$;
+
+create or replace function public.set_admin_pin(p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_email text := '';
+  v_role text := '';
+begin
+  if v_uid is null or not public.is_admin() then
+    return jsonb_build_object('ok', false, 'error', 'Accès non autorisé.');
+  end if;
+
+  if p_pin is null or p_pin !~ '^[0-9]{6}$' then
+    return jsonb_build_object('ok', false, 'error', 'Le code PIN doit contenir exactement 6 chiffres.');
+  end if;
+
+  if exists (select 1 from public.admin_pins where user_id = v_uid) then
+    return jsonb_build_object('ok', false, 'error', 'Un code PIN existe déjà. Utilisez la modification dans Réglages.');
+  end if;
+
+  insert into public.admin_pins (user_id, pin_hash, failed_attempts, locked_until, updated_at)
+  values (v_uid, crypt(p_pin, gen_salt('bf')), 0, null, now());
+
+  select coalesce(u.email, '') into v_email from auth.users u where u.id = v_uid;
+  select coalesce(a.role, 'admin') into v_role from public.admins a where a.user_id = v_uid;
+  insert into public.audit_logs (actor_id, actor_email, actor_role, action, target_type, target_label, details)
+  values (v_uid, v_email, v_role, 'pin_setup', 'securite', 'Code PIN configuré', '{}'::jsonb);
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+create or replace function public.verify_admin_pin(p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_row public.admin_pins%rowtype;
+  v_email text := '';
+  v_role text := '';
+  v_attempts integer;
+  v_locked_until timestamptz;
+begin
+  if v_uid is null or not public.is_admin() then
+    return jsonb_build_object('ok', false, 'error', 'Accès non autorisé.');
+  end if;
+
+  select * into v_row from public.admin_pins where user_id = v_uid for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'needsSetup', true, 'error', 'Aucun code PIN configuré.');
+  end if;
+
+  select coalesce(u.email, '') into v_email from auth.users u where u.id = v_uid;
+  select coalesce(a.role, 'admin') into v_role from public.admins a where a.user_id = v_uid;
+
+  if v_row.locked_until is not null and v_row.locked_until > now() then
+    return jsonb_build_object(
+      'ok', false,
+      'locked', true,
+      'lockedUntil', v_row.locked_until,
+      'remainingAttempts', 0,
+      'error', 'Trop de tentatives. Réessayez plus tard.'
+    );
+  end if;
+
+  if p_pin is not null and p_pin ~ '^[0-9]{6}$' and v_row.pin_hash = crypt(p_pin, v_row.pin_hash) then
+    update public.admin_pins
+    set failed_attempts = 0, locked_until = null
+    where user_id = v_uid;
+
+    insert into public.audit_logs (actor_id, actor_email, actor_role, action, target_type, target_label, details)
+    values (v_uid, v_email, v_role, 'pin_verified', 'securite', 'Accès PIN validé', '{}'::jsonb);
+
+    return jsonb_build_object('ok', true, 'locked', false, 'remainingAttempts', 3);
+  end if;
+
+  v_attempts := case when v_row.locked_until is not null and v_row.locked_until <= now() then 1 else v_row.failed_attempts + 1 end;
+
+  if v_attempts >= 3 then
+    v_locked_until := now() + interval '15 minutes';
+    update public.admin_pins
+    set failed_attempts = 0, locked_until = v_locked_until
+    where user_id = v_uid;
+
+    insert into public.audit_logs (actor_id, actor_email, actor_role, action, target_type, target_label, details)
+    values (
+      v_uid, v_email, v_role, 'pin_locked', 'securite',
+      'ALERTE : 3 mauvais codes PIN — accès bloqué 15 min',
+      jsonb_build_object('lockedUntil', v_locked_until)
+    );
+
+    return jsonb_build_object(
+      'ok', false,
+      'locked', true,
+      'lockedUntil', v_locked_until,
+      'remainingAttempts', 0,
+      'error', '3 mauvais codes PIN. Accès bloqué pendant 15 minutes (alerte enregistrée).'
+    );
+  end if;
+
+  update public.admin_pins
+  set failed_attempts = v_attempts, locked_until = null
+  where user_id = v_uid;
+
+  insert into public.audit_logs (actor_id, actor_email, actor_role, action, target_type, target_label, details)
+  values (
+    v_uid, v_email, v_role, 'pin_failed', 'securite',
+    'Tentative de code PIN incorrecte',
+    jsonb_build_object('attempt', v_attempts, 'remaining', 3 - v_attempts)
+  );
+
+  return jsonb_build_object(
+    'ok', false,
+    'locked', false,
+    'remainingAttempts', 3 - v_attempts,
+    'error', format('Code PIN incorrect. Il vous reste %s tentative(s).', 3 - v_attempts)
+  );
+end;
+$$;
+
+create or replace function public.change_admin_pin(p_old_pin text, p_new_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_check jsonb;
+  v_uid uuid := auth.uid();
+  v_email text := '';
+  v_role text := '';
+begin
+  if v_uid is null or not public.is_admin() then
+    return jsonb_build_object('ok', false, 'error', 'Accès non autorisé.');
+  end if;
+
+  if p_new_pin is null or p_new_pin !~ '^[0-9]{6}$' then
+    return jsonb_build_object('ok', false, 'error', 'Le nouveau code PIN doit contenir exactement 6 chiffres.');
+  end if;
+
+  v_check := public.verify_admin_pin(p_old_pin);
+  if coalesce((v_check->>'ok')::boolean, false) = false then
+    return v_check;
+  end if;
+
+  update public.admin_pins
+  set pin_hash = crypt(p_new_pin, gen_salt('bf')),
+      failed_attempts = 0,
+      locked_until = null,
+      updated_at = now()
+  where user_id = v_uid;
+
+  select coalesce(u.email, '') into v_email from auth.users u where u.id = v_uid;
+  select coalesce(a.role, 'admin') into v_role from public.admins a where a.user_id = v_uid;
+  insert into public.audit_logs (actor_id, actor_email, actor_role, action, target_type, target_label, details)
+  values (v_uid, v_email, v_role, 'pin_changed', 'securite', 'Code PIN modifié', '{}'::jsonb);
+
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+grant execute on function public.has_admin_pin() to authenticated;
+grant execute on function public.set_admin_pin(text) to authenticated;
+grant execute on function public.verify_admin_pin(text) to authenticated;
+grant execute on function public.change_admin_pin(text, text) to authenticated;
