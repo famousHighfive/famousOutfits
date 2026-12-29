@@ -1,10 +1,11 @@
-import { ArrowLeft, ArrowRight, Check, Copy, Download, ExternalLink, Maximize2, Play, QrCode, Share2, X } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Download, ExternalLink, Maximize2, Play, QrCode, Share2, X } from 'lucide-react'
 import { QRCodeCanvas } from 'qrcode.react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useSettings } from '../components/SettingsContext'
 import ModalPortal from '../components/ModalPortal'
 import SupabaseNotice from '../components/SupabaseNotice'
+import VideoCover from '../components/VideoCover'
 import { usePageMeta } from '../lib/meta'
 import { fetchPublicVideoBySlug, fetchPublicVideos, type VideoItem } from '../lib/store'
 import { isSupabaseConfigured } from '../lib/supabase'
@@ -50,11 +51,16 @@ function QrCard({ value, title }: { value: string; title: string }) {
   )
 }
 
+/** 12 se divise par 2, 3 et 4 colonnes : la dernière rangée est toujours pleine avant « Voir plus ». */
+const PAGE_SIZE = 12
+let lastVisible = PAGE_SIZE
+
 export function VideosList() {
   usePageMeta('Vidéos & tutos — FamousOutfits', {
     description: 'Mes tutos pour savoir comment porter mes créations et découvrir les coulisses de l’atelier.',
   })
   const [videos, setVideos] = useState<VideoItem[]>([])
+  const [visible, setVisible] = useState(lastVisible)
   const [loading, setLoading] = useState(isSupabaseConfigured)
   const [error, setError] = useState('')
 
@@ -68,23 +74,25 @@ export function VideosList() {
     return () => { active = false }
   }, [])
 
+  // Mémoriser le nombre affiché pour le retrouver en revenant d'une vidéo
+  useEffect(() => {
+    lastVisible = visible
+  }, [visible])
+
   if (!isSupabaseConfigured) return <SupabaseNotice title="Vidéos en attente de connexion" />
+
+  const shown = videos.slice(0, visible)
+  const remaining = videos.length - shown.length
 
   return (
     <div className="page-wrap py-8 sm:py-10 space-y-6 animate-fade-up">
-      <div>
-        <p className="chip bg-cream text-terracotta"><Play size={14} />Tutos & coulisses</p>
-        <h1 className="font-display text-4xl sm:text-5xl font-semibold mt-3">Mes vidéos</h1>
-        <p className="text-muted text-sm mt-2 max-w-xl leading-relaxed">
-          Pour voir les tutos de comment porter une de mes créations, choisir votre tissu ou découvrir des astuces utiles.
-        </p>
-      </div>
+      <h1 className="font-display text-4xl sm:text-5xl font-medium">Mes vidéos</h1>
 
       {error && <p className="card p-4 text-sm text-terracotta" role="alert">{error}</p>}
 
       {loading ? (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map((n) => <div key={n} className="card h-64 animate-pulse bg-cream/60" />)}
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 sm:gap-x-6 gap-y-7">
+          {[1, 2, 3, 4].map((n) => <div key={n} className="aspect-[4/3] rounded-xl animate-pulse bg-cream" />)}
         </div>
       ) : videos.length === 0 ? (
         <div className="card p-8 text-center">
@@ -93,42 +101,41 @@ export function VideosList() {
           <p className="text-sm text-muted mt-2">Nos prochains tutos seront publiés ici.</p>
         </div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {videos.map((video) => {
-            const safeUrl = safeExternalUrl(video.url)
-            const direct = safeUrl ? isDirectVideoUrl(safeUrl) : false
-            return (
-              <article key={video.id} className="card hover-lift group flex flex-col">
-                <Link to={`/videos/${video.slug}`} className="block flex-1">
-                  <div className="relative h-48 overflow-hidden surface-contrast">
-                    {direct && safeUrl ? (
-                      <video src={safeUrl} preload="metadata" muted playsInline className="w-full h-full object-cover opacity-85" />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <span className="font-display text-6xl font-bold opacity-15 select-none">FO</span>
-                      </div>
-                    )}
-                    <span className="absolute inset-0 grid place-items-center bg-black/20">
-                      <span className="w-14 h-14 rounded-full bg-surface/92 text-terracotta grid place-items-center shadow-lg group-hover:scale-110 transition-transform">
-                        <Play size={23} fill="currentColor" />
-                      </span>
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 sm:gap-x-6 gap-y-7">
+            {shown.map((video) => {
+              const safeUrl = safeExternalUrl(video.url)
+              const direct = safeUrl ? isDirectVideoUrl(safeUrl) : false
+              return (
+                <article key={video.id}>
+                  <Link to={`/videos/${video.slug}`} className="group h-full flex flex-col">
+                    <VideoCover
+                      src={direct ? safeUrl : null}
+                      ratioClass="aspect-[4/3] rounded-xl"
+                      buttonClass="w-11 h-11 sm:w-13 sm:h-13"
+                    />
+                    <h2 className="font-display text-xl sm:text-2xl font-semibold leading-tight break-words mt-3 mb-2">{video.title}</h2>
+                    <span className="mt-auto inline-flex items-center gap-1.5 text-sm font-bold text-terracotta">
+                      <Play size={11} fill="currentColor" aria-hidden="true" />Regarder
                     </span>
-                  </div>
-                  <div className="p-5">
-                    <p className="text-xs font-bold uppercase tracking-wider text-terracotta">
-                      {direct ? 'Vidéo atelier' : videoProvider(video.url)}
-                    </p>
-                    <h2 className="font-display text-2xl font-bold mt-1.5 leading-tight">{video.title}</h2>
-                    {video.description && <p className="text-sm text-muted mt-2 line-clamp-2">{video.description}</p>}
-                    <span className="inline-flex items-center gap-1 text-sm font-bold text-terracotta mt-4">
-                      Regarder & QR<ArrowRight size={15} />
-                    </span>
-                  </div>
-                </Link>
-              </article>
-            )
-          })}
-        </div>
+                  </Link>
+                </article>
+              )
+            })}
+          </div>
+
+          {remaining > 0 && (
+            <div className="flex justify-center pt-4">
+              <button
+                type="button"
+                onClick={() => setVisible((count) => count + PAGE_SIZE)}
+                className="btn btn-outline !bg-transparent !border-ink text-sm w-full sm:w-auto"
+              >
+                Voir plus de vidéos ({remaining})
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

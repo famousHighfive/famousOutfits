@@ -1,14 +1,25 @@
-import { ArrowLeft, Calendar, ChevronLeft, ChevronRight, Heart, Play, Sparkles } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, Heart, Play, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import ContactModal from '../components/ContactModal'
 import ImageLightbox from '../components/ImageLightbox'
+import { useSettings } from '../components/SettingsContext'
 import SupabaseNotice from '../components/SupabaseNotice'
+import VideoCover from '../components/VideoCover'
 import { formatLocalDate } from '../lib/format'
 import { usePageMeta } from '../lib/meta'
 import { fetchPublicCreationById, fetchPublicCreations, type Creation, type CreationPhoto } from '../lib/store'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { getVideoEmbedUrl, isDirectVideoUrl } from '../lib/video'
-import { safeExternalUrl } from '../theme'
+import { safeExternalUrl, waLink } from '../theme'
+
+/** Format des visuels : larges sur mobile, en portrait dès que les cartes se mettent côte à côte. */
+const CARD_RATIO = 'aspect-[6/5] sm:aspect-[4/5]'
+const DETAIL_RATIO = 'aspect-[4/5] max-h-[80vh]'
+
+/** 6 se divise par 1, 2 et 3 colonnes : la dernière rangée est toujours pleine avant « Voir plus ». */
+const PAGE_SIZE = 6
+let lastVisible = PAGE_SIZE
 
 function InstaCarousel({
   photos,
@@ -104,53 +115,12 @@ function InstaCarousel({
   )
 }
 
-function VideoCardPreview({ videoUrl, title }: { videoUrl: string; title: string }) {
-  const safeVideo = safeExternalUrl(videoUrl)
-  const isDirect = safeVideo ? isDirectVideoUrl(safeVideo) : false
-
-  if (!safeVideo) {
-    return (
-      <div className="h-72 bg-cream grid place-items-center text-muted">
-        <Sparkles size={28} />
-      </div>
-    )
-  }
-
-  return (
-    <div className="relative h-72 bg-[#1a131c] overflow-hidden group">
-      {isDirect ? (
-        <video
-          src={`${safeVideo}#t=0.1`}
-          muted
-          playsInline
-          preload="metadata"
-          aria-label={`Aperçu vidéo : ${title}`}
-          className="w-full h-full object-cover transition duration-300 group-hover:scale-[1.03]"
-        />
-      ) : (
-        <div className="w-full h-full bg-gradient-to-br from-[#2a1826] via-[#1f1420] to-[#3d1c32] grid place-items-center">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-white/60 mt-20">
-            Lire la vidéo
-          </span>
-        </div>
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/15 to-transparent grid place-items-center pointer-events-none">
-        <span className="w-14 h-14 rounded-full bg-white/90 text-[#1f1921] grid place-items-center shadow-lg transition group-hover:scale-110">
-          <Play size={22} fill="currentColor" className="ml-0.5" />
-        </span>
-      </div>
-      <span className="absolute top-3 left-3 chip bg-black/65 text-white backdrop-blur-xs pointer-events-none">
-        <Play size={10} fill="currentColor" />Vidéo
-      </span>
-    </div>
-  )
-}
-
 export function RealisationsList() {
   usePageMeta('Réalisations — FamousOutfits', {
     description: 'Les modèles cousus pour mes clientes, glissez pour voir les photos et inspirations.',
   })
   const [creations, setCreations] = useState<Creation[]>([])
+  const [visible, setVisible] = useState(lastVisible)
   const [loading, setLoading] = useState(isSupabaseConfigured)
   const [error, setError] = useState('')
 
@@ -164,23 +134,28 @@ export function RealisationsList() {
     return () => { active = false }
   }, [])
 
+  // Mémoriser le nombre affiché pour le retrouver en revenant d'une réalisation
+  useEffect(() => {
+    lastVisible = visible
+  }, [visible])
+
   if (!isSupabaseConfigured) return <SupabaseNotice title="Réalisations en attente de connexion" />
+
+  const shown = creations.slice(0, visible)
+  const remaining = creations.length - shown.length
 
   return (
     <div className="page-wrap py-8 sm:py-10 space-y-6 animate-fade-up">
       <div>
-        <p className="chip bg-cream text-terracotta"><Sparkles size={14} />Fait pour mes clientes</p>
-        <h1 className="font-display text-4xl sm:text-5xl font-semibold mt-3">Mes réalisations</h1>
-        <p className="text-muted text-sm mt-2 max-w-xl leading-relaxed">
-          Ce sont les modèles faits sur mesure pour mes clientes. Glissez vers le côté sur chaque carte pour découvrir plusieurs vues et parfois le modèle d’inspiration.
-        </p>
+        <h1 className="font-display text-4xl sm:text-5xl font-medium">Mes réalisations</h1>
+        <p className="text-muted text-[15px] mt-2">Des modèles faits sur mesure pour mes clientes.</p>
       </div>
 
       {error && <p className="card p-4 text-sm text-terracotta" role="alert">{error}</p>}
 
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map((n) => <div key={n} className="card h-80 animate-pulse bg-cream/60" />)}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-9">
+          {[1, 2, 3].map((n) => <div key={n} className={`${CARD_RATIO} rounded-xl animate-pulse bg-cream`} />)}
         </div>
       ) : creations.length === 0 ? (
         <div className="card p-8 text-center">
@@ -189,45 +164,55 @@ export function RealisationsList() {
           <p className="text-sm text-muted mt-2">Les modèles cousus pour nos clientes apparaîtront ici.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {creations.map((creation) => {
-            const videoOnly = creation.photos.length === 0 && Boolean(creation.videoUrl)
+        <>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-9">
+          {shown.map((creation) => {
+            const href = `/realisations/${creation.id}`
+            const hasPhotos = creation.photos.length > 0
+            const safeVideo = safeExternalUrl(creation.videoUrl)
+            const details = [
+              creation.clientName && `Pour ${creation.clientName}`,
+              creation.fabric,
+              formatLocalDate(creation.date),
+            ].filter(Boolean).join(' · ')
             return (
-            <article key={creation.id} className="card hover-lift flex flex-col">
-              {videoOnly ? (
-                <Link to={`/realisations/${creation.id}`} className="block">
-                  <VideoCardPreview videoUrl={creation.videoUrl} title={creation.title} />
-                </Link>
-              ) : (
-                <InstaCarousel photos={creation.photos} heightClass="h-72" />
-              )}
-              <Link to={`/realisations/${creation.id}`} className="p-4 flex-1 flex flex-col">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display text-2xl font-bold leading-tight">{creation.title}</h2>
-                  {creation.videoUrl && (
-                    <span className="chip bg-cream text-terracotta shrink-0">
+              <article key={creation.id} className="group/card">
+                {/* La photo sert de couverture dès qu'il y en a une, sinon la première image de la vidéo */}
+                <Link to={href} tabIndex={-1} aria-label={creation.title} className="group relative block rounded-xl overflow-hidden">
+                  {!hasPhotos && safeVideo ? (
+                    <VideoCover src={isDirectVideoUrl(safeVideo) ? safeVideo : null} ratioClass={CARD_RATIO} buttonClass="w-14 h-14" />
+                  ) : (
+                    <InstaCarousel photos={creation.photos} heightClass={CARD_RATIO} />
+                  )}
+                  {hasPhotos && safeVideo && (
+                    <span className="absolute top-3 right-3 chip bg-black/65 text-white pointer-events-none">
                       <Play size={11} fill="currentColor" />Vidéo
                     </span>
                   )}
-                </div>
-                {creation.clientName && (
-                  <p className="text-xs font-semibold text-terracotta mt-1">Pour {creation.clientName}</p>
-                )}
-                {creation.fabric && <p className="text-xs text-muted mt-1">{creation.fabric}</p>}
-                {creation.clientPromo && (
-                  <p className="text-xs text-ink/85 bg-cream rounded-xl p-2.5 mt-2.5 line-clamp-2">
-                    {creation.clientPromo}
-                  </p>
-                )}
-                <p className="text-xs text-muted mt-auto pt-3 flex items-center gap-1.5">
-                  <Calendar size={13} />
-                  {formatLocalDate(creation.date)}
-                </p>
-              </Link>
-            </article>
+                </Link>
+                <Link to={href} className="block pt-3">
+                  <h2 className="font-display text-2xl font-semibold leading-tight group-hover/card:text-terracotta transition-colors">
+                    {creation.title}
+                  </h2>
+                  <p className="text-sm text-muted mt-1">{details}</p>
+                </Link>
+              </article>
             )
           })}
         </div>
+
+        {remaining > 0 && (
+          <div className="flex justify-center pt-4">
+            <button
+              type="button"
+              onClick={() => setVisible((count) => count + PAGE_SIZE)}
+              className="btn btn-outline !bg-transparent !border-ink text-sm w-full sm:w-auto"
+            >
+              Voir plus de réalisations ({remaining})
+            </button>
+          </div>
+        )}
+        </>
       )}
     </div>
   )
@@ -235,6 +220,8 @@ export function RealisationsList() {
 
 export function RealisationDetail() {
   const { id = '' } = useParams()
+  const { settings } = useSettings()
+  const [contactOpen, setContactOpen] = useState(false)
   const [creation, setCreation] = useState<Creation | null>(null)
   const [loading, setLoading] = useState(isSupabaseConfigured)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
@@ -271,80 +258,89 @@ export function RealisationDetail() {
   const safeVideo = safeExternalUrl(creation.videoUrl)
   const isDirect = safeVideo ? isDirectVideoUrl(safeVideo) : false
   const embedVideo = safeVideo && !isDirect ? getVideoEmbedUrl(safeVideo) : null
-  const videoHero = creation.photos.length === 0 && Boolean(safeVideo)
+  const hasPhotos = creation.photos.length > 0
+  const hasWhatsapp = settings.whatsapp.replace(/[^0-9]/g, '').length > 0
+  const rows = [
+    creation.fabric && { label: 'Tissu', value: creation.fabric },
+    { label: 'Date', value: formatLocalDate(creation.date) },
+    creation.description && { label: 'Détails', value: creation.description },
+  ].filter(Boolean) as Array<{ label: string; value: string }>
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 animate-fade-up">
+    <div className="page-wrap py-4 sm:py-8 animate-fade-up">
+      <div className="max-w-6xl mx-auto">
       <Link to="/realisations" className="text-terracotta font-semibold text-sm inline-flex items-center gap-1.5 min-h-11">
         <ArrowLeft size={15} />
         Toutes les réalisations
       </Link>
 
-      {videoHero && safeVideo ? (
-        <div className="rounded-[28px] overflow-hidden bg-black border border-line shadow-lg">
-          {isDirect ? (
-            <video
-              src={safeVideo}
-              controls
-              playsInline
-              preload="metadata"
-              className="w-full max-h-[75vh] object-contain mx-auto"
-            />
-          ) : embedVideo ? (
-            <iframe
-              src={embedVideo}
-              title={creation.title}
-              className="w-full h-[420px] sm:h-[520px]"
-              allowFullScreen
-            />
-          ) : (
-            <div className="p-10 text-center text-white space-y-3">
-              <Play size={34} className="mx-auto text-rose" />
-              <p className="text-sm text-white/80">Cliquez ci-dessous pour regarder la vidéo.</p>
-              <a href={safeVideo} target="_blank" rel="noopener noreferrer" className="btn bg-white text-[#1f1921]">
-                Voir la vidéo
-              </a>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="rounded-[28px] overflow-hidden border border-line">
-          <InstaCarousel
-            photos={creation.photos}
-            heightClass="h-[400px] sm:h-[520px]"
-            onZoom={(index) => setLightboxIndex(index)}
-          />
-        </div>
-      )}
-
-      {creation.photos.length > 1 && (
-        <p className="text-xs text-muted text-center">Glissez vers le côté pour voir les autres vues · cliquez pour zoomer</p>
-      )}
-
+      <div className="grid md:grid-cols-[minmax(0,0.53fr)_minmax(0,0.47fr)] items-start gap-6 md:gap-12 mt-2">
+      {/* Photos d'abord, puis la vidéo : on affiche ce qui a été ajouté */}
       <div className="space-y-4">
+        {(hasPhotos || !safeVideo) && (
+          <div className="rounded-2xl overflow-hidden">
+            <InstaCarousel
+              photos={creation.photos}
+              heightClass={DETAIL_RATIO}
+              onZoom={(index) => setLightboxIndex(index)}
+            />
+          </div>
+        )}
+
+        {creation.photos.length > 1 && (
+          <p className="text-xs text-muted text-center">Glissez vers le côté pour voir les autres vues · cliquez pour zoomer</p>
+        )}
+
+        {hasPhotos && safeVideo && <h2 className="font-display text-2xl font-semibold pt-2">Vidéo du modèle</h2>}
+
+        {safeVideo && (
+          <div className={`rounded-2xl overflow-hidden bg-black w-full ${DETAIL_RATIO}`}>
+            {isDirect ? (
+              <video src={`${safeVideo}#t=0.1`} controls playsInline preload="metadata" className="w-full h-full object-contain" />
+            ) : embedVideo ? (
+              <iframe src={embedVideo} title={creation.title} className="w-full h-full" allowFullScreen />
+            ) : (
+              <div className="w-full h-full p-8 grid place-content-center justify-items-center text-center text-white gap-3">
+                <Play size={34} className="text-rose" />
+                <p className="text-sm text-white/80">Cliquez ci-dessous pour regarder la vidéo.</p>
+                <a href={safeVideo} target="_blank" rel="noopener noreferrer" className="btn btn-on-contrast">
+                  Voir la vidéo
+                </a>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-6">
         <div>
-          <h1 className="font-display text-4xl sm:text-5xl font-bold">{creation.title}</h1>
-          {creation.clientName && <p className="text-sm text-terracotta font-semibold mt-2">Pour {creation.clientName}</p>}
+          <h1 className="font-display text-4xl md:text-5xl font-medium leading-[1.08]">{creation.title}</h1>
+          {creation.clientName && <p className="text-[15px] text-terracotta font-bold mt-2">Pour {creation.clientName}</p>}
         </div>
 
-        <dl className="space-y-2.5 text-sm">
-          {creation.fabric && (
-            <div className="flex gap-3">
-              <dt className="font-semibold w-24 shrink-0">Tissu</dt>
-              <dd className="text-muted">{creation.fabric}</dd>
+        <dl className="text-[15px]">
+          {rows.map((row) => (
+            <div key={row.label} className="flex gap-3 py-3 border-b border-line">
+              <dt className="font-bold w-24 shrink-0">{row.label}</dt>
+              <dd className="text-muted leading-relaxed whitespace-pre-wrap min-w-0 break-words">{row.value}</dd>
             </div>
-          )}
-          <div className="flex gap-3">
-            <dt className="font-semibold w-24 shrink-0">Date</dt>
-            <dd className="text-muted">{formatLocalDate(creation.date)}</dd>
-          </div>
-          {creation.description && (
-            <div className="flex gap-3">
-              <dt className="font-semibold w-24 shrink-0">Détails</dt>
-              <dd className="text-muted leading-relaxed whitespace-pre-wrap">{creation.description}</dd>
-            </div>
-          )}
+          ))}
         </dl>
+
+        {hasWhatsapp ? (
+          <a
+            className="btn btn-primary w-full text-sm"
+            href={waLink(settings.whatsapp, `Bonjour Mechide ! Je veux un modèle comme celui-ci : ${creation.title}\n${window.location.href}`)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Je veux un modèle comme celui-ci
+          </a>
+        ) : (
+          <button type="button" onClick={() => setContactOpen(true)} className="btn btn-primary w-full text-sm">
+            Je veux un modèle comme celui-ci
+          </button>
+        )}
 
         {creation.clientPromo && (
           <div className="card p-5 bg-cream border-0 space-y-1.5">
@@ -364,24 +360,8 @@ export function RealisationDetail() {
           </div>
         )}
 
-        {!videoHero && safeVideo && (
-          <div className="space-y-2 pt-2">
-            <h2 className="font-display text-2xl font-bold">Vidéo du modèle</h2>
-            <div className="rounded-3xl overflow-hidden bg-black border border-line">
-              {isDirect ? (
-                <video src={safeVideo} controls playsInline preload="metadata" className="w-full max-h-[460px] object-contain" />
-              ) : embedVideo ? (
-                <iframe src={embedVideo} title={creation.title} className="w-full h-[380px]" allowFullScreen />
-              ) : (
-                <div className="p-6 text-center text-white">
-                  <a href={safeVideo} target="_blank" rel="noopener noreferrer" className="btn bg-white text-black">
-                    Voir la vidéo
-                  </a>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+      </div>
+      </div>
       </div>
 
       {lightboxIndex !== null && (
@@ -394,6 +374,7 @@ export function RealisationDetail() {
           onClose={() => setLightboxIndex(null)}
         />
       )}
+      {contactOpen && <ContactModal onClose={() => setContactOpen(false)} />}
     </div>
   )
 }
