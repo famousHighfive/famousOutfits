@@ -1,4 +1,3 @@
-import { CalendarCheck, Heart, Scissors, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import ContactModal from '../components/ContactModal'
 import { useSettings } from '../components/SettingsContext'
@@ -20,107 +19,71 @@ export default function About() {
     .filter(Boolean)
 
   return (
-    <div className="animate-fade-up">
-      {/* Grand hero portrait en arrière-plan */}
-      <section className="relative min-h-[72vh] sm:min-h-[82vh] flex items-end overflow-hidden bg-black">
-        <img
-          src={theme.brand.heroPhoto}
-          alt={theme.brand.designer}
-          fetchPriority="high"
-          decoding="async"
-          className="absolute inset-0 w-full h-full object-cover object-top"
-        />
-        <div
-          className="absolute inset-0 bg-gradient-to-t from-black/88 via-black/35 to-black/15"
-          aria-hidden="true"
-        />
-        <div className="relative z-10 max-w-5xl w-full mx-auto px-4 sm:px-6 pb-10 sm:pb-16 pt-28 text-white space-y-4">
-          <p className="chip bg-white/15 text-rose backdrop-blur-xs border border-white/25">
-            <Sparkles size={13} />Fondatrice · FamousOutfits
-          </p>
-          <h1 className="font-display text-4xl sm:text-6xl lg:text-7xl font-semibold leading-[0.98] max-w-3xl">
+    <div className="page-wrap pt-4 md:pt-10 space-y-10 md:space-y-12 animate-fade-up">
+      {/* Portrait et présentation */}
+      <section className="grid md:grid-cols-[minmax(0,0.36fr)_minmax(0,0.64fr)] items-center gap-6 md:gap-12">
+        <div className="portrait-frame">
+          <img src={theme.brand.heroPhoto} alt={theme.brand.designer} fetchPriority="high" decoding="async" />
+        </div>
+
+        <div>
+          <p className="text-sm font-bold text-terracotta">Fondatrice de FamousOutfits</p>
+          <h1 className="font-display font-medium leading-[1.06] text-4xl md:text-[clamp(2.75rem,4.6vw,4.25rem)] mt-3">
             {theme.brand.designer}
           </h1>
-          <p className="text-base sm:text-lg text-white/85 font-medium">{theme.brand.role}</p>
-          <div className="pt-2">
+          <p className="font-bold text-[15px] mt-4">{theme.brand.role}</p>
+          <h2 className="font-display text-2xl md:text-3xl font-medium italic text-terracotta mt-5">
+            La passion de créer pour vous
+          </h2>
+          <p className="text-muted text-[15px] md:text-base leading-relaxed whitespace-pre-wrap mt-2 max-w-3xl">
+            {settings.about || 'Présentation bientôt disponible.'}
+          </p>
+          <div className="mt-6">
             <button
               type="button"
               id="contact"
               onClick={() => setContactOpen(true)}
-              className="btn btn-primary text-sm sm:text-base !px-6"
+              className="btn btn-primary text-sm w-full md:w-auto"
             >
-              <CalendarCheck size={18} />
               Prendre rendez-vous avec moi
             </button>
           </div>
         </div>
       </section>
 
-      {/* À propos */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 sm:py-16 space-y-4">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-terracotta">À propos</p>
-        <h2 className="font-display text-4xl sm:text-5xl font-semibold">La passion de créer pour vous</h2>
-        <p className="text-muted text-base sm:text-lg leading-relaxed whitespace-pre-wrap">
-          {settings.about || 'Présentation bientôt disponible.'}
-        </p>
-      </section>
-
-      {/* Deux blocs séparés par une ligne */}
+      {/* Parcours et engagements (textes gérés depuis les réglages) */}
       {(proText || socialLines.length > 0) && (
-      <section className="max-w-5xl mx-auto px-4 sm:px-6 pb-12">
-        <div className="card p-6 sm:p-10 grid md:grid-cols-[1fr_auto_1fr] gap-8 items-start">
-          {/* Parcours professionnel */}
-          <div className="space-y-4">
-            <span className="w-12 h-12 rounded-2xl bg-cream text-terracotta grid place-items-center">
-              <Scissors size={22} />
-            </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold">Parcours professionnel</h2>
-            <p className="text-sm sm:text-base text-muted leading-relaxed whitespace-pre-wrap">
+        <section className="grid md:grid-cols-2 gap-8">
+          <div className="border-t border-ink pt-5">
+            <h2 className="font-display text-3xl font-semibold">Mon parcours</h2>
+            <p className="text-[15px] text-muted leading-relaxed whitespace-pre-wrap mt-2">
               {proText || 'À compléter depuis les réglages.'}
             </p>
           </div>
 
-          {/* Ligne de séparation */}
-          <div className="h-px w-full md:h-full md:w-px bg-line self-stretch" aria-hidden="true" />
-
-          {/* Engagements & expériences sociales */}
-          <div className="space-y-4">
-            <span className="w-12 h-12 rounded-2xl bg-cream text-terracotta grid place-items-center">
-              <Heart size={22} />
-            </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold">Expériences sociales</h2>
+          <div className="border-t border-ink pt-5">
+            <h2 className="font-display text-3xl font-semibold">Mes engagements</h2>
             {socialLines.length > 0 ? (
-              <ul className="space-y-3 text-sm sm:text-base text-muted leading-relaxed">
-                {socialLines.map((line, index) => (
-                  <li key={index} className="flex gap-2.5 items-start">
-                    <span className="w-2 h-2 rounded-full bg-terracotta mt-2 shrink-0" aria-hidden="true" />
-                    <span>{line}</span>
-                  </li>
-                ))}
+              <ul className="space-y-1.5 text-[15px] text-muted leading-relaxed mt-2">
+                {socialLines.map((line, index) => <li key={index}>{line}</li>)}
               </ul>
             ) : (
-              <p className="text-sm text-muted">À compléter depuis les réglages.</p>
+              <p className="text-[15px] text-muted mt-2">À compléter depuis les réglages.</p>
             )}
           </div>
-        </div>
-
-        {/* Appel à l'action bas de page */}
-        <div className="mt-10 card p-6 sm:p-8 bg-cream border-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h3 className="font-display text-3xl font-bold">Envie d’une tenue rien que pour vous ?</h3>
-            <p className="text-sm text-muted mt-1">Discutons ensemble de votre modèle, de votre tissu ou de vos mesures.</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setContactOpen(true)}
-            className="btn btn-primary shrink-0"
-          >
-            <CalendarCheck size={17} />
-            Prendre rendez-vous avec moi
-          </button>
-        </div>
-      </section>
+        </section>
       )}
+
+      {/* Appel à l'action bas de page */}
+      <section className="card p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div>
+          <h2 className="font-display text-3xl font-semibold leading-tight">Envie d’une tenue rien que pour vous ?</h2>
+          <p className="text-[15px] text-muted mt-1.5">Discutons ensemble de votre modèle, de votre tissu ou de vos mesures.</p>
+        </div>
+        <button type="button" onClick={() => setContactOpen(true)} className="btn btn-primary text-sm shrink-0">
+          Prendre rendez-vous avec moi
+        </button>
+      </section>
 
       {contactOpen && <ContactModal onClose={() => setContactOpen(false)} />}
     </div>

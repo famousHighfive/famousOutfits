@@ -54,6 +54,7 @@ function CotonouClock() {
 export default function Layout({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
+  const [chatFolded, setChatFolded] = useState(false)
   const { settings } = useSettings()
   const { count, isOpen: cartOpen, openCart } = useCart()
   const { mode } = useTheme()
@@ -72,6 +73,18 @@ export default function Layout({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('keydown', onKey)
   }, [menu])
 
+  // Mobile : la bulle d'Agossi se replie sur son avatar au premier défilement, ou après 6 secondes
+  useEffect(() => {
+    if (!settings.assistantEnabled || chatFolded) return
+    const onScroll = () => { if (window.scrollY > 40) setChatFolded(true) }
+    const timer = window.setTimeout(() => setChatFolded(true), 6000)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('scroll', onScroll)
+    }
+  }, [settings.assistantEnabled, chatFolded])
+
   if (isMeasure || isAdminPage || isVideoPlayer) return <>{children}</>
 
   const instagram = safeExternalUrl(settings.instagram)
@@ -82,9 +95,10 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="relative z-10 min-h-screen flex flex-col pb-[76px] md:pb-0">
       <header className="sticky top-0 z-40 surface-header backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+        <div className="page-wrap h-16 flex items-center justify-between gap-2">
           <Link to="/" className="flex items-center gap-2.5 min-w-0" aria-label="FamousOutfits — accueil">
-            <span className="chat-bubble-user w-9 h-9 rounded-full bg-terracotta text-white grid place-items-center font-display text-xl font-bold shadow-sm shrink-0">
+            {/* Pastille masquée quand la place manque (très petit mobile, tablette) : le nom reste entier */}
+            <span className="chat-bubble-user w-9 h-9 max-[359px]:hidden md:max-lg:hidden rounded-full bg-terracotta text-white grid place-items-center font-display text-xl font-bold shadow-sm shrink-0">
               {mode === 'mechide' ? <Heart size={18} className="fill-white" /> : 'F'}
             </span>
             <span className="font-display font-bold text-2xl tracking-tight truncate">
@@ -92,7 +106,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-5 text-xs font-bold uppercase tracking-[0.14em]" aria-label="Navigation haute">
+          <nav className="hidden md:flex items-center gap-2.5 lg:gap-5 text-[11px] lg:text-xs font-bold uppercase tracking-normal lg:tracking-[0.14em] whitespace-nowrap" aria-label="Navigation haute">
             {NAV.map((n) => (
               <NavLink
                 key={n.to}
@@ -200,10 +214,10 @@ export default function Layout({ children }: { children: ReactNode }) {
           type="button"
           onClick={() => setChatOpen(true)}
           aria-label="Ouvrir le chat avec Agossi, l’assistante de Mechide"
-          className="fixed right-4 bottom-24 md:bottom-6 z-40 group flex items-center gap-2.5 bg-surface border border-line rounded-full pl-1.5 pr-4 py-1.5 shadow-xl hover:border-terracotta hover:-translate-y-0.5 transition cursor-pointer"
+          className={`fixed right-4 bottom-24 md:bottom-6 z-40 group flex items-center gap-2.5 bg-surface border border-line rounded-full pl-1.5 pr-4 py-1.5 shadow-xl hover:border-terracotta hover:-translate-y-0.5 transition-all duration-300 cursor-pointer ${chatFolded ? 'max-md:gap-0 max-md:pr-1.5' : ''}`}
         >
           <AgossiAvatar size={40} />
-          <span className="text-left leading-tight">
+          <span className={`text-left leading-tight whitespace-nowrap overflow-hidden max-w-32 transition-all duration-300 ${chatFolded ? 'max-md:max-w-0 max-md:opacity-0' : ''}`}>
             <span className="block text-xs font-extrabold text-ink">Agossi</span>
             <span className="block text-[10px] font-semibold text-terracotta">Une question ?</span>
           </span>

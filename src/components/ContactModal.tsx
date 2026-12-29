@@ -1,7 +1,6 @@
-import { Mail, MessageCircle, Music2, Phone, X } from 'lucide-react'
+import { ArrowRight, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { safeExternalUrl, waLink } from '../theme'
-import { FacebookIcon, InstagramIcon } from './BrandIcons'
 import ModalPortal from './ModalPortal'
 import { useSettings } from './SettingsContext'
 
@@ -28,109 +27,94 @@ export default function ContactModal({ onClose }: { onClose: () => void }) {
       label: 'Téléphone',
       sub: settings.phone,
       href: `tel:${phoneDigits}`,
-      icon: Phone,
       external: false,
-      accent: 'bg-[#1F1921] text-white',
     },
     hasWhatsapp && {
       label: 'WhatsApp',
       sub: 'Réponse rapide en message privé',
       href: waLink(settings.whatsapp, 'Bonjour Mechide ! Je souhaite prendre rendez-vous avec FamousOutfits.'),
-      icon: MessageCircle,
       external: true,
-      accent: 'bg-[#1DA851] text-white',
     },
     facebook && {
       label: 'Facebook',
       sub: 'Suivre et écrire sur Facebook',
       href: facebook,
-      icon: FacebookIcon,
       external: true,
-      accent: 'bg-[#1877F2] text-white',
     },
     instagram && {
       label: 'Instagram',
-      sub: 'Voir les nouveautés & DM',
+      sub: 'Voir les nouveautés et écrire en privé',
       href: instagram,
-      icon: InstagramIcon,
       external: true,
-      accent: 'bg-terracotta text-white',
     },
     tiktok && {
       label: 'TikTok',
-      sub: 'Découvrir les vidéos & tutos',
+      sub: 'Découvrir les vidéos et tutos',
       href: tiktok,
-      icon: Music2,
       external: true,
-      accent: 'bg-black text-white',
     },
     hasEmail && {
-      label: 'Gmail / Email',
+      label: 'E-mail',
       sub: settings.email,
       href: `mailto:${encodeURIComponent(settings.email)}?subject=${encodeURIComponent('Rendez-vous FamousOutfits')}`,
-      icon: Mail,
       external: false,
-      accent: 'bg-[#EA4335] text-white',
     },
-  ].filter(Boolean) as Array<{
-    label: string; sub: string; href: string; icon: typeof Phone; external: boolean; accent: string
-  }>
+  ].filter(Boolean) as Array<{ label: string; sub: string; href: string; external: boolean }>
 
   return (
     <ModalPortal>
+      {/* Mobile : panneau posé en bas de l'écran. À partir de sm : fenêtre centrée. */}
       <div
-        className="fixed inset-0 z-[120] h-dvh w-full bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 box-border"
+        className="fixed inset-0 z-[120] h-dvh w-full bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 box-border"
         onClick={onClose}
         role="dialog"
         aria-modal="true"
         aria-label="Prendre rendez-vous avec Mechide"
       >
         <div
-          className="w-full max-w-md mx-auto max-h-[85dvh] overflow-y-auto bg-ivory border border-line rounded-[28px] p-5 sm:p-6 shadow-2xl space-y-5"
+          className="w-full sm:max-w-md max-h-[88dvh] overflow-y-auto bg-ivory rounded-t-[24px] sm:rounded-[20px] px-5 pt-6 sm:p-7 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-5 shadow-2xl animate-fade-up"
           onClick={(event) => event.stopPropagation()}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="chip bg-cream text-terracotta">Prendre rendez-vous</p>
-              <h2 className="font-display text-3xl font-bold mt-2">Parlons de votre tenue</h2>
-              <p className="text-xs text-muted mt-1">Choisissez le canal qui vous arrange le mieux.</p>
+              <h2 className="font-display text-3xl font-medium leading-tight">Parlons de votre tenue</h2>
+              <p className="text-sm text-muted mt-1">Choisissez le canal qui vous arrange.</p>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label="Fermer"
-              className="w-11 h-11 rounded-full grid place-items-center hover:bg-cream cursor-pointer shrink-0 border border-line"
+              className="w-11 h-11 -mt-1 -mr-2 rounded-full grid place-items-center hover:bg-cream cursor-pointer shrink-0"
             >
               <X size={20} />
             </button>
           </div>
 
           {links.length === 0 ? (
-            <p className="text-sm text-muted bg-cream p-4 rounded-2xl">
+            <p className="text-sm text-muted bg-cream p-4 rounded-2xl mt-5">
               Les coordonnées de contact seront ajoutées très bientôt.
             </p>
           ) : (
-            <div className="grid gap-2.5">
-              {links.map((item) => {
-                const Icon = item.icon
-                return (
-                  <a
-                    key={item.label}
-                    href={item.href}
-                    target={item.external ? '_blank' : undefined}
-                    rel={item.external ? 'noopener noreferrer' : undefined}
-                    className="flex items-center gap-3.5 p-3 rounded-2xl bg-surface border border-line hover:border-terracotta transition min-h-14"
-                  >
-                    <span className={`w-11 h-11 rounded-full grid place-items-center shrink-0 ${item.accent}`}>
-                      <Icon size={19} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-bold text-sm text-ink">{item.label}</p>
-                      <p className="text-xs text-muted truncate">{item.sub}</p>
-                    </div>
-                  </a>
-                )
-              })}
+            <div className="mt-3 divide-y divide-line">
+              {links.map((item) => (
+                <a
+                  key={item.label}
+                  href={item.href}
+                  target={item.external ? '_blank' : undefined}
+                  rel={item.external ? 'noopener noreferrer' : undefined}
+                  className="group flex items-center justify-between gap-4 py-3 min-h-14"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-[15px] text-ink group-hover:text-terracotta transition-colors">{item.label}</p>
+                    <p className="text-sm text-muted break-words">{item.sub}</p>
+                  </div>
+                  <ArrowRight
+                    size={17}
+                    className="shrink-0 text-terracotta group-hover:translate-x-1 transition-transform"
+                    aria-hidden="true"
+                  />
+                </a>
+              ))}
             </div>
           )}
         </div>

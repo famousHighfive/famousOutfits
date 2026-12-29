@@ -2,6 +2,7 @@ import { ArrowLeft, Check, ExternalLink, Eye, MessageCircle, Play, Shirt, Shoppi
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useCart } from '../components/CartContext'
+import ContactModal from '../components/ContactModal'
 import ImageLightbox from '../components/ImageLightbox'
 import ModalPortal from '../components/ModalPortal'
 import { useSettings } from '../components/SettingsContext'
@@ -142,6 +143,44 @@ function QuickPreviewModal({ outfit, onClose }: { outfit: Outfit; onClose: () =>
   )
 }
 
+/** Ouvre WhatsApp avec un message prêt, ou la fenêtre de contact si aucun numéro n'est renseigné. */
+function CustomRequestAction({ label, className, onContact }: { label: string; className: string; onContact: () => void }) {
+  const { settings } = useSettings()
+  const hasWhatsapp = settings.whatsapp.replace(/[^0-9]/g, '').length > 0
+
+  if (!hasWhatsapp) return <button type="button" onClick={onContact} className={className}>{label}</button>
+  return (
+    <a
+      className={className}
+      href={waLink(settings.whatsapp, 'Bonjour Mechide ! J’ai un modèle en tête et je souhaite une confection sur mesure. Je vous envoie mon inspiration et mon tissu.')}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {label}
+    </a>
+  )
+}
+
+/** Dernière case de la grille (2 colonnes dès sm, 3 dès lg) : elle s'étire pour toujours finir la ligne. */
+function CustomRequestTile({ outfitCount, onContact }: { outfitCount: number; onContact: () => void }) {
+  const smSpan = outfitCount % 2 === 0 ? 'sm:col-span-2' : 'sm:col-span-1'
+  const lgSpan = ['lg:col-span-3', 'lg:col-span-2', 'lg:col-span-1'][outfitCount % 3]
+
+  return (
+    <section className={`hidden sm:block @container surface-contrast rounded-[22px] ${smSpan} ${lgSpan}`}>
+      <div className="h-full p-7 lg:p-9 flex flex-col @2xl:flex-row justify-center @2xl:justify-between @2xl:items-center gap-5">
+        <div>
+          <h2 className="font-display text-3xl lg:text-4xl font-medium leading-[1.1] text-balance">Vous avez un autre modèle en tête ?</h2>
+          <p className="text-[15px] opacity-85 leading-relaxed mt-3">Envoyez-moi votre inspiration et votre tissu.</p>
+        </div>
+        <div className="shrink-0">
+          <CustomRequestAction label="Demander sur mesure" className="btn btn-on-contrast text-sm" onContact={onContact} />
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export default function Collection() {
   usePageMeta('Collection — FamousOutfits', {
     description: 'Mes tenues faites pour vous, confectionnées pour tout type de personne.',
@@ -149,6 +188,7 @@ export default function Collection() {
   const [outfits, setOutfits] = useState<Outfit[]>([])
   const [category, setCategory] = useState('Tout')
   const [preview, setPreview] = useState<Outfit | null>(null)
+  const [contactOpen, setContactOpen] = useState(false)
   const [loading, setLoading] = useState(isSupabaseConfigured)
   const [error, setError] = useState('')
 
@@ -168,7 +208,7 @@ export default function Collection() {
   const filtered = category === 'Tout' ? outfits : outfits.filter((o) => o.category === category)
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6 animate-fade-up">
+    <div className="page-wrap py-8 sm:py-10 space-y-6 animate-fade-up">
       <div>
         <p className="chip bg-cream text-terracotta">Ma collection</p>
         <h1 className="font-display text-4xl sm:text-5xl font-semibold mt-3">Mes tenues faites pour vous</h1>
@@ -199,7 +239,7 @@ export default function Collection() {
       {error && <p className="card p-4 text-sm text-terracotta" role="alert">{error}</p>}
 
       {loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {[1, 2, 3].map((n) => <div key={n} className="card h-80 animate-pulse bg-cream/60" />)}
         </div>
       ) : filtered.length === 0 ? (
@@ -209,12 +249,12 @@ export default function Collection() {
           <p className="text-sm text-muted mt-2">Les créations publiées apparaîtront ici.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           {filtered.map((outfit) => {
             const cover = outfit.variants[0]?.photo || outfit.coverPhoto
             return (
               <article key={outfit.id} className="card image-zoom hover-lift group flex flex-col">
-                <div className="relative h-64 bg-cream overflow-hidden">
+                <div className="relative h-52 sm:h-64 bg-cream overflow-hidden">
                   <Link to={`/collection/${outfit.id}`} className="block w-full h-full">
                     {cover ? (
                       <img src={cover} alt={outfit.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
@@ -222,43 +262,59 @@ export default function Collection() {
                       <div className="w-full h-full grid place-items-center text-muted"><Shirt size={36} /></div>
                     )}
                   </Link>
-                  <span className="absolute top-3 left-3 chip bg-surface/92 text-ink pointer-events-none">{outfit.category}</span>
+                  <span className="absolute top-3 left-3 chip max-sm:!hidden bg-surface/92 text-ink pointer-events-none">{outfit.category}</span>
                   {outfit.videoUrl && (
-                    <span className="absolute top-3 right-3 chip bg-black/70 text-white pointer-events-none">
-                      <Play size={11} fill="currentColor" />Vidéo
+                    <span className="absolute top-2 right-2 sm:top-3 sm:right-3 chip max-sm:!p-2 bg-black/70 text-white pointer-events-none">
+                      <Play size={11} fill="currentColor" /><span className="max-sm:sr-only">Vidéo</span>
                     </span>
                   )}
                   <button
                     type="button"
                     onClick={() => setPreview(outfit)}
                     aria-label={`Aperçu rapide de ${outfit.name}`}
-                    className="absolute bottom-3 right-3 chip bg-surface/95 text-ink border border-line shadow-sm hover:border-terracotta hover:text-terracotta cursor-pointer"
+                    className="absolute bottom-2 right-2 sm:bottom-3 sm:right-3 chip max-sm:!p-0 max-sm:w-10 max-sm:h-10 max-sm:justify-center bg-surface/95 text-ink border border-line shadow-sm hover:border-terracotta hover:text-terracotta cursor-pointer"
                   >
-                    <Eye size={13} />Aperçu
+                    <Eye className="size-4 sm:size-[13px]" /><span className="max-sm:sr-only">Aperçu</span>
                   </button>
                 </div>
 
-                <Link to={`/collection/${outfit.id}`} className="p-4 flex-1 flex flex-col">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-muted">Réf. {outfit.reference}</span>
-                  <h2 className="font-display font-bold text-2xl leading-tight mt-0.5">{outfit.name}</h2>
-                  {outfit.description && <p className="text-xs text-muted mt-1 line-clamp-2">{outfit.description}</p>}
+                <Link to={`/collection/${outfit.id}`} className="p-3 sm:p-4 flex-1 flex flex-col">
+                  <span className="text-[10px] font-bold uppercase tracking-wide sm:tracking-widest text-muted">Réf. {outfit.reference}</span>
+                  <h2 className="font-display font-bold text-xl sm:text-2xl leading-tight mt-0.5 break-words">{outfit.name}</h2>
+                  {outfit.description && <p className="hidden sm:line-clamp-2 text-xs text-muted mt-1">{outfit.description}</p>}
                   <p className="text-terracotta font-bold text-sm mt-2">{formatPrice(outfit.price, outfit.currency)}</p>
                   {outfit.variants.length > 0 && (
-                    <div className="flex gap-1.5 mt-3">
+                    <div className="flex flex-wrap gap-1 sm:gap-1.5 mt-2.5 sm:mt-3">
                       {outfit.variants.slice(0, 5).map((v) => (
-                        <img key={v.id} src={v.photo} alt={v.name} title={v.name} loading="lazy" decoding="async" className="w-8 h-8 rounded-md object-cover border border-line" />
+                        <img key={v.id} src={v.photo} alt={v.name} title={v.name} loading="lazy" decoding="async" className="w-6 h-6 sm:w-8 sm:h-8 rounded-md object-cover border border-line" />
                       ))}
                     </div>
                   )}
-                  <span className="text-terracotta font-semibold text-xs mt-auto pt-3 inline-block">Voir les tissus & tailles →</span>
+                  <span className="text-terracotta font-semibold text-xs mt-auto pt-3 inline-block">
+                    <span className="sm:hidden">Choisir →</span>
+                    <span className="hidden sm:inline">Voir les tissus & tailles →</span>
+                  </span>
                 </Link>
               </article>
             )
           })}
+          <CustomRequestTile outfitCount={filtered.length} onContact={() => setContactOpen(true)} />
+        </div>
+      )}
+
+      {/* Mobile : le bloc sur mesure devient un simple bouton sous les cartes */}
+      {!loading && (
+        <div className="sm:hidden">
+          <CustomRequestAction
+            label="Demander un modèle sur mesure"
+            className="btn btn-outline !bg-transparent !border-ink w-full text-sm"
+            onContact={() => setContactOpen(true)}
+          />
         </div>
       )}
 
       {preview && <QuickPreviewModal outfit={preview} onClose={() => setPreview(null)} />}
+      {contactOpen && <ContactModal onClose={() => setContactOpen(false)} />}
     </div>
   )
 }
