@@ -1,4 +1,4 @@
-import { CheckCircle2, Download, MessageCircle, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react'
+import { CheckCircle2, Download, MessageCircle, Minus, Plus, ShoppingBag, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatPrice } from '../lib/format'
@@ -38,6 +38,7 @@ export default function CartDrawer() {
   if (!isOpen) return null
 
   const allPriced = items.length > 0 && items.every((i) => i.unitPrice !== null)
+  const articleCount = items.reduce((sum, i) => sum + i.qty, 0)
   const currency = items[0]?.currency || 'FCFA'
   const total = items.reduce((sum, i) => sum + (i.unitPrice ?? 0) * i.qty, 0)
 
@@ -97,17 +98,12 @@ export default function CartDrawer() {
           className="w-full max-w-md h-dvh bg-ivory border-l border-line shadow-2xl flex flex-col animate-fade-up"
           onClick={(event) => event.stopPropagation()}
         >
-        <header className="px-5 py-4 border-b border-line flex items-center justify-between bg-surface">
-          <div className="flex items-center gap-2.5">
-            <span className="w-10 h-10 rounded-full bg-cream text-terracotta grid place-items-center">
-              <ShoppingBag size={19} />
-            </span>
-            <div>
-              <h2 className="font-display text-2xl font-bold leading-none">Mon panier</h2>
-              <p className="text-xs text-muted mt-0.5">
-                {validatedRef ? `Commande ${validatedRef}` : `${items.reduce((s, i) => s + i.qty, 0)} article(s)`}
-              </p>
-            </div>
+        <header className="px-5 py-4 border-b border-line flex items-center justify-between">
+          <div>
+            <h2 className="font-display text-3xl font-medium leading-none">Mon panier</h2>
+            <p className="text-sm text-muted mt-1.5">
+              {validatedRef ? `Commande ${validatedRef}` : `${articleCount} article${articleCount > 1 ? 's' : ''}`}
+            </p>
           </div>
           <button
             type="button"
@@ -153,7 +149,7 @@ export default function CartDrawer() {
           ) : items.length === 0 ? (
             <div className="text-center py-12 space-y-3">
               <ShoppingBag size={40} className="mx-auto text-muted/60" strokeWidth={1.5} />
-              <h3 className="font-display text-2xl font-bold">Votre panier est vide</h3>
+              <h3 className="font-display text-3xl font-semibold">Votre panier est vide</h3>
               <p className="text-sm text-muted">Choisissez une tenue dans la collection pour l’ajouter ici.</p>
               <Link to="/collection" onClick={handleClose} className="btn btn-primary inline-flex">
                 Voir la collection
@@ -168,15 +164,13 @@ export default function CartDrawer() {
                       <img src={item.photo} alt={item.name} className="w-16 h-20 rounded-xl object-cover shrink-0 bg-cream" />
                     )}
                     <div className="flex-1 min-w-0">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-terracotta">
-                        Réf. {item.reference}
-                      </span>
-                      <h3 className="font-semibold text-sm leading-tight truncate">{item.name}</h3>
-                      <p className="text-xs text-muted mt-0.5">
+                      <span className="block text-xs font-bold text-terracotta">Réf. {item.reference}</span>
+                      <h3 className="font-display text-xl font-semibold leading-tight mt-0.5">{item.name}</h3>
+                      <p className="text-sm text-muted mt-0.5">
                         {item.variantName || 'Modèle standard'}
                         {item.size ? ` · Taille ${item.size}` : ''}
                       </p>
-                      <p className="text-xs font-bold text-ink mt-1">
+                      <p className="text-sm font-bold text-ink mt-1">
                         {item.unitPrice !== null ? formatPrice(item.unitPrice * item.qty, item.currency) : 'Prix à confirmer'}
                       </p>
                       <div className="flex items-center justify-between mt-2">
@@ -203,9 +197,9 @@ export default function CartDrawer() {
                           type="button"
                           onClick={() => removeItem(item.key)}
                           aria-label={`Supprimer ${item.name}`}
-                          className="w-9 h-9 rounded-full grid place-items-center text-muted hover:text-terracotta hover:bg-cream cursor-pointer"
+                          className="min-h-11 px-1 text-sm text-terracotta hover:underline underline-offset-4 cursor-pointer"
                         >
-                          <Trash2 size={15} />
+                          Supprimer
                         </button>
                       </div>
                     </div>
@@ -213,7 +207,7 @@ export default function CartDrawer() {
                 ))}
               </div>
 
-              <div className="bg-cream rounded-2xl p-4 space-y-3">
+              <div className="space-y-4 pt-1">
                 <label className="block text-xs font-bold">
                   Votre prénom (optionnel)
                   <input
@@ -238,7 +232,7 @@ export default function CartDrawer() {
         </div>
 
         {!validatedRef && items.length > 0 && (
-          <footer className="p-5 border-t border-line bg-surface space-y-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <footer className="p-5 border-t border-line space-y-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted font-semibold">Total estimé</span>
               <span className="font-display text-2xl font-bold text-ink">
@@ -246,7 +240,6 @@ export default function CartDrawer() {
               </span>
             </div>
             <button type="button" onClick={() => setConfirmOpen(true)} className="btn btn-primary w-full">
-              <Download size={17} />
               Passer la commande (PDF)
             </button>
             <p className="text-[11px] text-muted text-center leading-relaxed">

@@ -161,7 +161,16 @@ body {
   aspect-ratio: 1;
   border-radius: 50% 50% 12px 12px / 50% 50% 12px 12px;
 }
-.hero-arch img {
+/* Même photo, en cadre rectangulaire (page À propos) */
+.portrait-frame {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 6 / 7;
+  border-radius: 12px;
+}
+.hero-arch img,
+.portrait-frame img {
   position: absolute;
   max-width: none;
   width: 162.1%;
@@ -176,6 +185,7 @@ body {
     aspect-ratio: 443 / 558;
     border-radius: 50% 50% 12px 12px / 39.7% 39.7% 12px 12px;
   }
+  .portrait-frame { aspect-ratio: 443 / 558; }
 }
 
 /* Signature visuelle du thème Mechide (Rose d'amour) */
