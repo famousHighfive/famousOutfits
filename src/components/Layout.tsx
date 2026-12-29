@@ -82,7 +82,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="relative z-10 min-h-screen flex flex-col pb-[76px] md:pb-0">
       <header className="sticky top-0 z-40 surface-header backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+        <div className="page-wrap h-16 flex items-center justify-between gap-2">
           <Link to="/" className="flex items-center gap-2.5 min-w-0" aria-label="FamousOutfits — accueil">
             <span className="chat-bubble-user w-9 h-9 rounded-full bg-terracotta text-white grid place-items-center font-display text-xl font-bold shadow-sm shrink-0">
               {mode === 'mechide' ? <Heart size={18} className="fill-white" /> : 'F'}

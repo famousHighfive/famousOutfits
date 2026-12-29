@@ -17,62 +17,62 @@
 }
 
 /* ============================================================================
-   1. Thème CLAIR (Ivoire & prune éditorial + bleu nuit FWS pour footer/hero)
+   1. Thème CLAIR (Ivoire, framboise & prune profond)
    ============================================================================ */
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --fo-bg: #FFFBF8;
+  --fo-bg: #FBF6F1;
   --fo-surface: #FFFFFF;
-  --fo-soft: #F7ECE6;
-  --fo-ink: #1F1921;
-  --fo-muted: #62535D;
-  --fo-accent: #8A3B5C;
-  --fo-accent-dark: #62283F;
-  --fo-accent-soft: rgba(138, 59, 92, 0.13);
-  --fo-accent-glow: rgba(138, 59, 92, 0.18);
+  --fo-soft: #F0E2DE;
+  --fo-ink: #3D1024;
+  --fo-muted: #6B4552;
+  --fo-accent: #A11D55;
+  --fo-accent-dark: #7C1440;
+  --fo-accent-soft: rgba(161, 29, 85, 0.12);
+  --fo-accent-glow: rgba(161, 29, 85, 0.18);
   --fo-gold: #B98A5A;
   --fo-rose: #E8CBD2;
-  --fo-line: #E8DADE;
-  --fo-header-bg: rgba(255, 251, 248, 0.88);
+  --fo-line: #DCC9C2;
+  --fo-header-bg: rgba(251, 246, 241, 0.88);
   --fo-nav-bg: rgba(255, 255, 255, 0.95);
-  --fo-contrast-ink: #1F1921;
-  --fo-contrast-bg: #0E1F33;
-  --fo-contrast-text: #F4F1EE;
-  --fo-hero-split: #3F6B89;
-  --fo-footer-bg: #0B1A2B;
-  --fo-footer-text: #EDEFF2;
-  --fo-footer-muted: #9DB0C4;
-  --fo-shadow: 0 18px 40px rgba(20, 26, 36, 0.10);
+  --fo-contrast-ink: #3D1024;
+  --fo-contrast-bg: #3D1024;
+  --fo-contrast-text: #FBF6F1;
+  --fo-hero-split: #7A1B48;
+  --fo-footer-bg: #2B0A19;
+  --fo-footer-text: #FBF6F1;
+  --fo-footer-muted: #D0AEBB;
+  --fo-shadow: 0 18px 40px rgba(61, 16, 36, 0.10);
   --fo-bg-pattern: none;
 }
 
 /* ============================================================================
-   2. Thème SOMBRE (Velours nuit & prune rosé)
+   2. Thème SOMBRE (Velours prune & rose clair)
    ============================================================================ */
 [data-theme="dark"] {
   color-scheme: dark;
-  --fo-bg: #100C11;
-  --fo-surface: #1B141D;
-  --fo-soft: #271C29;
-  --fo-ink: #F8EEF3;
-  --fo-muted: #C6B1BE;
-  --fo-accent: #D984A7;
-  --fo-accent-dark: #EA9FC0;
-  --fo-accent-soft: rgba(217, 132, 167, 0.18);
-  --fo-accent-glow: rgba(217, 132, 167, 0.28);
+  --fo-bg: #170A10;
+  --fo-surface: #24101A;
+  --fo-soft: #321725;
+  --fo-ink: #F8E9EE;
+  --fo-muted: #CBAAB6;
+  --fo-accent: #F28AB5;
+  --fo-accent-dark: #F7A9C9;
+  --fo-accent-soft: rgba(242, 138, 181, 0.18);
+  --fo-accent-glow: rgba(242, 138, 181, 0.24);
   --fo-gold: #D9B082;
   --fo-rose: #F2C7D6;
-  --fo-line: #362837;
-  --fo-header-bg: rgba(16, 12, 17, 0.88);
-  --fo-nav-bg: rgba(24, 18, 25, 0.95);
-  --fo-contrast-ink: #F8EEF3;
-  --fo-contrast-bg: #2B1C2D;
-  --fo-contrast-text: #FAF1F6;
-  --fo-hero-split: #2D1F36;
-  --fo-footer-bg: #09070A;
-  --fo-footer-text: #F6EEF2;
-  --fo-footer-muted: #A995A1;
+  --fo-line: #4A2A37;
+  --fo-header-bg: rgba(23, 10, 16, 0.88);
+  --fo-nav-bg: rgba(36, 16, 26, 0.95);
+  --fo-contrast-ink: #F8E9EE;
+  --fo-contrast-bg: #3A1426;
+  --fo-contrast-text: #FBF6F1;
+  --fo-hero-split: #3A1426;
+  --fo-footer-bg: #0E060A;
+  --fo-footer-text: #F8E9EE;
+  --fo-footer-muted: #B596A2;
   --fo-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
   --fo-bg-pattern: radial-gradient(circle at 12% 8%, rgba(217, 132, 167, 0.09), transparent 36%),
                    radial-gradient(circle at 88% 18%, rgba(217, 176, 130, 0.07), transparent 34%);
@@ -83,25 +83,25 @@
    ============================================================================ */
 [data-theme="mechide"] {
   color-scheme: light;
-  --fo-bg: #FFF1F5;
-  --fo-surface: #FFFBFD;
+  --fo-bg: #FFF0F5;
+  --fo-surface: #FFF9FB;
   --fo-soft: #FFE1EC;
-  --fo-ink: #3B1426;
-  --fo-muted: #7C3C59;
-  --fo-accent: #C22B6B;
-  --fo-accent-dark: #9B1E54;
-  --fo-accent-soft: rgba(194, 43, 107, 0.14);
+  --fo-ink: #3D1024;
+  --fo-muted: #74485A;
+  --fo-accent: #AD215E;
+  --fo-accent-dark: #8A1749;
+  --fo-accent-soft: rgba(173, 33, 94, 0.14);
   --fo-accent-glow: rgba(227, 83, 141, 0.30);
   --fo-gold: #D48E82;
   --fo-rose: #FFC6DA;
-  --fo-line: #F5C6D8;
-  --fo-header-bg: rgba(255, 241, 245, 0.88);
-  --fo-nav-bg: rgba(255, 248, 251, 0.95);
-  --fo-contrast-ink: #3B1426;
-  --fo-contrast-bg: #5D1736;
-  --fo-contrast-text: #FFF5F8;
-  --fo-hero-split: #C22B6B;
-  --fo-footer-bg: #3B1024;
+  --fo-line: #F3C6D9;
+  --fo-header-bg: rgba(255, 240, 245, 0.88);
+  --fo-nav-bg: rgba(255, 249, 251, 0.95);
+  --fo-contrast-ink: #3D1024;
+  --fo-contrast-bg: #7A1B48;
+  --fo-contrast-text: #FBF6F1;
+  --fo-hero-split: #AD215E;
+  --fo-footer-bg: #4A102C;
   --fo-footer-text: #FFF0F5;
   --fo-footer-muted: #DFABC1;
   --fo-shadow: 0 20px 45px rgba(194, 43, 107, 0.14);
@@ -142,21 +142,57 @@ body {
   color: var(--fo-footer-text);
 }
 
+/* Largeur commune des pages publiques : large, avec des marges qui suivent l'écran */
+.page-wrap {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 3.5rem);
+}
+
+/* Portrait en arche. La photo source contient un cadre flouté :
+   le décalage ne montre que la vraie photo (zone 443 x 558 du fichier 718 x 718). */
+.hero-arch {
+  position: relative;
+  overflow: hidden;
+  /* Mobile : hauteur liée à l'écran pour garder le titre et les boutons visibles */
+  max-width: clamp(210px, 34svh, 100%);
+  margin-inline: auto;
+  aspect-ratio: 1;
+  border-radius: 50% 50% 12px 12px / 50% 50% 12px 12px;
+}
+.hero-arch img {
+  position: absolute;
+  max-width: none;
+  width: 162.1%;
+  left: -30.9%;
+  top: 0;
+  transform: translateY(-11.3%);
+}
+@media (min-width: 48rem) {
+  .hero-arch {
+    max-width: 440px;
+    margin-inline: auto 0;
+    aspect-ratio: 443 / 558;
+    border-radius: 50% 50% 12px 12px / 39.7% 39.7% 12px 12px;
+  }
+}
+
 /* Signature visuelle du thème Mechide (Rose d'amour) */
 [data-theme="mechide"] .card {
   border-color: var(--fo-line);
   box-shadow: 0 10px 28px rgba(194, 43, 107, 0.06);
 }
 [data-theme="mechide"] .btn-primary {
-  background: linear-gradient(135deg, #D9387A 0%, #B21F5E 100%);
+  background: linear-gradient(135deg, #C92D70 0%, #A01A54 100%);
   box-shadow: 0 10px 26px rgba(194, 43, 107, 0.30);
 }
 [data-theme="mechide"] .btn-primary:hover {
-  background: linear-gradient(135deg, #C22B6B 0%, #8E1649 100%);
+  background: linear-gradient(135deg, #AD215E 0%, #7A1B48 100%);
   box-shadow: 0 14px 30px rgba(194, 43, 107, 0.38);
 }
 [data-theme="mechide"] .surface-contrast {
-  background: linear-gradient(145deg, #581634 0%, #841D4C 55%, #4A112A 100%);
+  background: linear-gradient(145deg, #7A1B48 0%, #8E2155 55%, #6E1640 100%);
 }
 [data-theme="mechide"] .mechide-halo {
   display: block;
@@ -195,6 +231,10 @@ body {
   background: var(--fo-surface);
 }
 .btn-outline:hover { border-color: var(--fo-accent); color: var(--fo-accent); }
+/* Bouton clair posé sur un bloc foncé, identique dans les 3 thèmes */
+.btn-on-contrast { background: #FBF6F1; color: #3D1024; }
+.btn-on-contrast:hover { background: var(--fo-rose); }
+.btn-on-contrast:focus-visible { outline-color: #FBF6F1; }
 .btn-wa { background: #1DA851; color: #FFFFFF; }
 .btn-wa:hover { background: #15843E; }
 

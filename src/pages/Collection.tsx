@@ -168,7 +168,7 @@ export default function Collection() {
   const filtered = category === 'Tout' ? outfits : outfits.filter((o) => o.category === category)
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6 animate-fade-up">
+    <div className="page-wrap py-8 sm:py-10 space-y-6 animate-fade-up">
       <div>
         <p className="chip bg-cream text-terracotta">Ma collection</p>
         <h1 className="font-display text-4xl sm:text-5xl font-semibold mt-3">Mes tenues faites pour vous</h1>

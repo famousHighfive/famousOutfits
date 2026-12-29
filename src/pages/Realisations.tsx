@@ -167,7 +167,7 @@ export function RealisationsList() {
   if (!isSupabaseConfigured) return <SupabaseNotice title="Réalisations en attente de connexion" />
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6 animate-fade-up">
+    <div className="page-wrap py-8 sm:py-10 space-y-6 animate-fade-up">
       <div>
         <p className="chip bg-cream text-terracotta"><Sparkles size={14} />Fait pour mes clientes</p>
         <h1 className="font-display text-4xl sm:text-5xl font-semibold mt-3">Mes réalisations</h1>
